@@ -59,6 +59,7 @@ dependencies:
   url_launcher: ^6.3.2  # 版本更新：跳外部浏览器下载 APK/安装页
   local_notifier: ^0.1.6  # Windows/macOS 系统通知（桌面端收到消息弹 Toast）
   windows_taskbar: ^1.1.2  # Windows 任务栏角标（未读数红底白字覆盖图标）
+  pointycastle: ^4.0.0  # AES-GCM 消息内容解密（私聊/群聊 content 加密下发）
 
 dev_dependencies:
   flutter_test:

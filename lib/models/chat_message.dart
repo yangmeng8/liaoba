@@ -4,6 +4,7 @@ import 'dart:math';
 import '../models/im_conversation.dart';
 import '../models/im_message.dart';
 import '../services/auth_manager.dart';
+import '../services/message_crypto.dart';
 import '../shared/json_utils.dart';
 
 /// 本地消息状态（乐观更新状态机）：
@@ -422,7 +423,7 @@ class ChatMessage {
     clientMessageId: m.clientMessageId,
     senderId: m.senderId,
     type: m.type,
-    content: m.content,
+    content: _decryptContent(m.content),
     sendTime: m.sendTime,
     recalled: m.isRecalled,
     isSelf: m.isSelf,
@@ -434,7 +435,7 @@ class ChatMessage {
     clientMessageId: m.clientMessageId,
     senderId: m.senderId,
     type: m.type,
-    content: m.content,
+    content: _decryptContent(m.content),
     sendTime: m.sendTime,
     receiptStatus: m.receiptStatus,
     readCount: m.readCount,
@@ -448,10 +449,16 @@ class ChatMessage {
     clientMessageId: 'channel-${m.id}',
     senderId: 0,
     type: m.type,
-    content: m.content,
+    content: _decryptContent(m.content),
     sendTime: m.sendTime,
     isSelf: false,
   );
+
+  /// 服务端 content 解密（AES-256-GCM）：
+  /// 后端发消息时对 content 整体加密后落库/下发，统一在 VO 转换层解密；
+  /// 历史明文消息解密失败返回 null → 保留原文（兼容灰度/存量数据）。
+  static String _decryptContent(String raw) =>
+      MessageCrypto.decrypt(raw) ?? raw;
 
   /// 本地发送占位消息（status=sending，气泡显示转圈）。
   factory ChatMessage.localText({
