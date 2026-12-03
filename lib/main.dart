@@ -477,6 +477,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 MessagesPage(
                   onOpenConversation: _openDesktopConversation,
                   onOpenGroupChat: _openDesktopGroupChat,
+                  // 右栏当前打开的会话（中栏对应 item 蓝色选中态，Telegram 风格）
+                  activeConversationKey: _desktopConv != null && !_desktopShowMe
+                      ? '${_desktopConv!.type.value}_${_desktopConv!.targetId}'
+                      : null,
                 ),
                 ContactsPage(
                   onOpenFriend: _openDesktopFriend,

@@ -29,10 +29,15 @@ class MessagesPage extends StatefulWidget {
   /// null 时走移动端整页跳转聊天室。
   final ValueChanged<ImGroup>? onOpenGroupChat;
 
+  /// 桌面三栏布局：右栏当前打开的会话 key（'type_targetId'），
+  /// 中栏对应 item 高亮蓝色背景（Telegram 风格选中态）。null 无高亮。
+  final String? activeConversationKey;
+
   const MessagesPage({
     super.key,
     this.onOpenConversation,
     this.onOpenGroupChat,
+    this.activeConversationKey,
   });
 
   @override
@@ -306,6 +311,8 @@ class _MessagesPageState extends State<MessagesPage> {
           child: _ConversationTile(
             conversation: list[i],
             onTap: widget.onOpenConversation,
+            active: widget.activeConversationKey ==
+                '${list[i].type.value}_${list[i].targetId}',
           ),
         ),
       ),
@@ -461,7 +468,14 @@ class _ConversationTile extends StatelessWidget {
   /// 桌面三栏：点击回调（右栏打开聊天）；null 走移动端整页 push。
   final ValueChanged<ImConversation>? onTap;
 
-  const _ConversationTile({required this.conversation, this.onTap});
+  /// 桌面三栏：本条目是否为右栏当前打开的会话（Telegram 风格蓝色选中态）。
+  final bool active;
+
+  const _ConversationTile({
+    required this.conversation,
+    this.onTap,
+    this.active = false,
+  });
 
   /// 时间展示：今天 HH:mm；今年 MM-dd；更早 yyyy-MM-dd。
   String _formatTime(DateTime? time) {
@@ -481,6 +495,10 @@ class _ConversationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final unread = conversation.unreadCount;
+    // 选中态（右栏正在打开的会话）：Telegram 风格蓝色填充 + 白字
+    final activeBg = active;
+    final titleColor = activeBg ? Colors.white : colors.text;
+    final subColor = activeBg ? Colors.white70 : colors.muted;
     return InkWell(
       onTap: () {
         // 桌面三栏：回调右栏打开；移动端整页 push
@@ -500,7 +518,7 @@ class _ConversationTile extends StatelessWidget {
         );
       },
       child: Container(
-        color: colors.bg,
+        color: activeBg ? const Color(0xFF3390F0) : colors.bg,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
           children: [
@@ -515,7 +533,8 @@ class _ConversationTile extends StatelessWidget {
                     children: [
                       // 置顶标记
                       if (conversation.pinned) ...[
-                        Icon(Icons.push_pin, size: 14, color: colors.muted),
+                        Icon(Icons.push_pin,
+                            size: 14, color: activeBg ? Colors.white : colors.muted),
                         const SizedBox(width: 4),
                       ],
                       Expanded(
@@ -526,14 +545,14 @@ class _ConversationTile extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w600,
-                            color: colors.text,
+                            color: titleColor,
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         _formatTime(conversation.lastMessageTime),
-                        style: TextStyle(fontSize: 12, color: colors.muted),
+                        style: TextStyle(fontSize: 12, color: subColor),
                       ),
                     ],
                   ),
@@ -545,14 +564,14 @@ class _ConversationTile extends StatelessWidget {
                           conversation.lastMessageText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 14, color: colors.muted),
+                          style: TextStyle(fontSize: 14, color: subColor),
                         ),
                       ),
                       const SizedBox(width: 8),
                       _UnreadBadge(
                         count: unread,
                         silent: conversation.silent,
-                        mutedColor: colors.muted,
+                        mutedColor: activeBg ? Colors.white54 : colors.muted,
                       ),
                     ],
                   ),
