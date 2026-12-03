@@ -221,6 +221,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   bool get _isGroup => widget.type == ImConversationType.group;
   bool get _isChannel => widget.type == ImConversationType.channel;
 
+  /// 手机端（iOS/Android）：回车键=换行、键盘不收起；桌面端回车=发送。
+  /// 按物理平台判定（手机横屏宽度可能超桌面断点，不能按布局宽度）。
+  static final bool _isMobilePlatform = !Platform.isMacOS && !Platform.isWindows;
+
   @override
   void initState() {
     super.initState();
@@ -2438,23 +2442,32 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               ?_buildReplyPreview(colors),
               Row(
                 children: [
-                  // 语音/键盘模式切换
+                  // 语音/键盘模式切换（紧凑按钮 + 小间距，输入框尽量宽）
                   _buildModeToggle(colors),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 2),
                   Expanded(
                     child: _voiceMode
                         ? HoldToTalkButton(onDone: _onVoiceRecorded)
                         : TextField(
                             controller: _inputCtrl,
                             focusNode: _inputFocus,
-                            textInputAction: TextInputAction.send,
-                            onSubmitted: (_) {
-                              unawaited(_send());
-                              // 手机端：键盘「发送」键触发后默认断开编辑
-                              // 连接收起键盘；重新聚焦保持键盘弹出，
-                              // 连续发消息不用反复点输入框
-                              _inputFocus.requestFocus();
-                            },
+                            // 多行自适应增高：1 行起步最多 5 行，
+                            // 超出后内部滚动（输入栏不被无限撑高）
+                            maxLines: 5,
+                            minLines: 1,
+                            // 手机端：回车=换行（键盘不收起、发送无闪动，
+                            // 发送靠右侧按钮，微信同款）；桌面端：Enter=发送
+                            keyboardType: _isMobilePlatform
+                                ? TextInputType.multiline
+                                : null,
+                            textInputAction: _isMobilePlatform
+                                ? TextInputAction.newline
+                                : TextInputAction.send,
+                            onSubmitted: _isMobilePlatform
+                                ? null
+                                : (_) => unawaited(_send()),
+                            // 输入内容变化：刷新发送按钮显隐（有文字→+变发送）
+                            onChanged: (_) => setState(() {}),
                             style: TextStyle(fontSize: 15, color: colors.text),
                             decoration: InputDecoration(
                               isDense: true,
@@ -2491,16 +2504,20 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                     visualDensity: VisualDensity.compact,
                   ),
                   const SizedBox(width: 2),
-                  // 更多（+）：图片/视频/文件等扩展入口
-                  IconButton(
-                    onPressed: _toggleMorePanel,
-                    icon: Icon(
-                      Icons.add_circle_outline,
-                      size: 28,
-                      color: _morePanelOpen ? AppColors.lime : colors.text,
+                  // 有文字：+号位变「发送」（微信同款）；无文字：更多（+）入口
+                  if (_inputCtrl.text.trim().isNotEmpty && !_voiceMode)
+                    _buildSendButton(colors)
+                  else
+                    // 更多（+）：图片/视频/文件等扩展入口
+                    IconButton(
+                      onPressed: _toggleMorePanel,
+                      icon: Icon(
+                        Icons.add_circle_outline,
+                        size: 28,
+                        color: _morePanelOpen ? AppColors.lime : colors.text,
+                      ),
+                      visualDensity: VisualDensity.compact,
                     ),
-                    visualDensity: VisualDensity.compact,
-                  ),
                 ],
               ),
             ],
@@ -2510,7 +2527,33 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     );
   }
 
-  /// 语音/键盘切换按钮。
+  /// 发送按钮（输入文字非空时替换 + 号位，微信同款）。
+  Widget _buildSendButton(ThemeColors colors) {
+    final disabled = _sending;
+    return SizedBox(
+      height: 36,
+      child: TextButton(
+        onPressed: disabled ? null : () => unawaited(_send()),
+        style: TextButton.styleFrom(
+          backgroundColor: disabled ? colors.muted : AppColors.lime,
+          foregroundColor: Colors.black87,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          minimumSize: const Size(0, 36),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        ),
+        child: Text(
+          '发送',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: disabled ? Colors.white : Colors.black87,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 语音/键盘切换按钮（紧凑：去默认点击区冗余，压缩占用宽度）。
   Widget _buildModeToggle(ThemeColors colors) {
     return IconButton(
       onPressed: () {
@@ -2519,9 +2562,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       },
       icon: Icon(
         _voiceMode ? Icons.keyboard_outlined : Icons.mic_none,
-        size: 24,
+        size: 22,
         color: colors.muted,
       ),
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
       visualDensity: VisualDensity.compact,
     );
   }
