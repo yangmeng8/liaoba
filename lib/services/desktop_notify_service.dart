@@ -14,6 +14,7 @@ import '../models/im_ws_frame.dart';
 import '../services/auth_manager.dart';
 import '../services/chat_push_service.dart';
 import '../services/im_websocket.dart';
+import '../services/message_crypto.dart';
 import '../shared/json_utils.dart';
 import '../stores/conversation_store.dart';
 
@@ -253,18 +254,19 @@ class DesktopNotifyService with WidgetsBindingObserver {
 
   /// 文本消息 content 兼容解析：可能是纯文本、JSON 字符串或内层 map
   /// （后端把 {content: "..."} 整体放进 payload.content）。
+  /// content 加密下发的密文先尝试 AES-GCM 解密，失败按原文（历史明文兼容）。
   String _extractText(dynamic raw) {
     String text = '';
     if (raw is Map) {
       for (final String key in <String>['content', 'text', 'message']) {
         final dynamic v = raw[key];
         if (v != null && v.toString().isNotEmpty) {
-          text = v.toString();
+          text = _tryDecrypt(v.toString());
           break;
         }
       }
     } else if (raw != null) {
-      text = raw.toString();
+      text = _tryDecrypt(raw.toString());
       // JSON 字符串：解析后取内层文本字段
       if (text.startsWith('{') && text.endsWith('}')) {
         try {
@@ -274,7 +276,7 @@ class DesktopNotifyService with WidgetsBindingObserver {
             for (final String key in <String>['content', 'text', 'message']) {
               final dynamic v = decoded[key];
               if (v != null && v.toString().isNotEmpty) {
-                text = v.toString();
+                text = _tryDecrypt(v.toString());
                 break;
               }
             }
@@ -286,6 +288,9 @@ class DesktopNotifyService with WidgetsBindingObserver {
     }
     return text.isEmpty ? '你收到一条新消息' : text;
   }
+
+  /// 密文尝试解密（通知正文用）；失败返回原文。
+  String _tryDecrypt(String s) => MessageCrypto.decrypt(s) ?? s;
 
   // ---------------------------------------------------------------------
   // 任务栏未读角标

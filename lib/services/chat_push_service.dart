@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../rtc/rtc_controller.dart';
 import '../shared/diag_log.dart';
 import 'auth_manager.dart';
+import 'message_crypto.dart';
 import 'push_service.dart';
 
 /// 聊天推送服务（单例）：消息过滤、去重、前台横幅、本地通知、点击跳转。
@@ -830,7 +831,7 @@ class ChatPushPayload {
         'alert',
       ],
     );
-    final String? body = _readString(
+    final String? bodyRaw = _readString(
       <Map<String, dynamic>>[
         paramsData,
         jpushExtra,
@@ -851,6 +852,11 @@ class ChatPushPayload {
         'alert',
       ],
     );
+    // 推送正文可能是加密 content（与消息链路同密钥）：尝试解密，
+    // 失败保留原文（历史明文推送兼容）
+    final String? body = (bodyRaw != null && bodyRaw.isNotEmpty)
+        ? MessageCrypto.decrypt(bodyRaw) ?? bodyRaw
+        : bodyRaw;
     final bool needNotify = _readBool(
           structuredSources,
           const <String>[

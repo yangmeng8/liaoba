@@ -1,8 +1,14 @@
 import 'dart:convert';
 
 import '../services/auth_manager.dart';
+import '../services/message_crypto.dart';
 import '../shared/json_utils.dart';
 import 'im_conversation.dart';
+
+/// VO content 解密（AES-GCM）：list/pull 查询接口的 content 加密下发，
+/// 解析层统一还原明文，所有下游（正文/会话摘要/未读口径）直接可用；
+/// 历史明文消息解密失败返回 null → 保留原文。
+String _decryptContent(String raw) => MessageCrypto.decrypt(raw) ?? raw;
 
 /// 私聊历史消息（对应后端 ImPrivateMessageRespVO）。
 class ImPrivateMessage {
@@ -35,7 +41,7 @@ class ImPrivateMessage {
       senderId: asInt(json['senderId']),
       receiverId: asInt(json['receiverId']),
       type: asInt(json['type']),
-      content: asString(json['content']),
+      content: _decryptContent(asString(json['content'])),
       status: asInt(json['status']),
       receiptStatus: asInt(json['receiptStatus']),
       sendTime: parseDateTime(json['sendTime']),
@@ -123,7 +129,7 @@ class ImGroupMessage {
       senderId: asInt(json['senderId']),
       groupId: asInt(json['groupId']),
       type: asInt(json['type']),
-      content: asString(json['content']),
+      content: _decryptContent(asString(json['content'])),
       status: asInt(json['status']),
       sendTime: parseDateTime(json['sendTime']),
       atUserIds: parseIntList(json['atUserIds']),
@@ -211,7 +217,7 @@ class ImChannelMessage {
       channelId: asInt(json['channelId']),
       materialId: asInt(json['materialId']),
       type: asInt(json['type']),
-      content: asString(json['content']),
+      content: _decryptContent(asString(json['content'])),
       receiptStatus: asInt(json['receiptStatus']),
       sendTime: parseDateTime(json['sendTime']),
     );

@@ -4,7 +4,6 @@ import 'dart:math';
 import '../models/im_conversation.dart';
 import '../models/im_message.dart';
 import '../services/auth_manager.dart';
-import '../services/message_crypto.dart';
 import '../shared/json_utils.dart';
 
 /// 本地消息状态（乐观更新状态机）：
@@ -417,25 +416,25 @@ class ChatMessage {
     required this.isSelf,
   });
 
-  /// 私聊 VO 转换。
+  /// 私聊 VO 转换。（content 解密已在 ImPrivateMessage.fromJson 完成）
   factory ChatMessage.fromPrivate(ImPrivateMessage m) => ChatMessage(
     id: m.id,
     clientMessageId: m.clientMessageId,
     senderId: m.senderId,
     type: m.type,
-    content: _decryptContent(m.content),
+    content: m.content,
     sendTime: m.sendTime,
     recalled: m.isRecalled,
     isSelf: m.isSelf,
   );
 
-  /// 群聊 VO 转换。
+  /// 群聊 VO 转换。（content 解密已在 ImGroupMessage.fromJson 完成）
   factory ChatMessage.fromGroup(ImGroupMessage m) => ChatMessage(
     id: m.id,
     clientMessageId: m.clientMessageId,
     senderId: m.senderId,
     type: m.type,
-    content: _decryptContent(m.content),
+    content: m.content,
     sendTime: m.sendTime,
     receiptStatus: m.receiptStatus,
     readCount: m.readCount,
@@ -444,21 +443,16 @@ class ChatMessage {
   );
 
   /// 频道 VO 转换（频道为广播，无发送人，恒左侧展示）。
+  /// （content 解密已在 ImChannelMessage.fromJson 完成）
   factory ChatMessage.fromChannel(ImChannelMessage m) => ChatMessage(
     id: m.id,
     clientMessageId: 'channel-${m.id}',
     senderId: 0,
     type: m.type,
-    content: _decryptContent(m.content),
+    content: m.content,
     sendTime: m.sendTime,
     isSelf: false,
   );
-
-  /// 服务端 content 解密（AES-256-GCM）：
-  /// 后端发消息时对 content 整体加密后落库/下发，统一在 VO 转换层解密；
-  /// 历史明文消息解密失败返回 null → 保留原文（兼容灰度/存量数据）。
-  static String _decryptContent(String raw) =>
-      MessageCrypto.decrypt(raw) ?? raw;
 
   /// 本地发送占位消息（status=sending，气泡显示转圈）。
   factory ChatMessage.localText({
