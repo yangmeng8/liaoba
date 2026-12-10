@@ -2797,8 +2797,26 @@ class _MessageItem extends StatelessWidget {
     return a.difference(b).inMinutes.abs() > 5;
   }
 
-  String _formatTime(DateTime t) =>
-      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  /// 时间戳文案（微信风格）：今天 14:30 / 昨天 14:30 / 星期二 14:30 /
+  /// 3月5日 14:30 / 2024年3月5日 14:30。
+  String _formatTime(DateTime t) {
+    final hhmm =
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(t.year, t.month, t.day);
+    final daysDiff = today.difference(day).inDays;
+    if (daysDiff <= 0) return hhmm; // 今天（含未来时间容错）
+    if (daysDiff == 1) return '昨天 $hhmm';
+    if (daysDiff < 7) {
+      // 本周内按星期（周一为一周起点，与微信一致）
+      const weeks = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
+      final idx = (t.weekday - 1) % 7;
+      return '${weeks[idx]} $hhmm';
+    }
+    if (t.year == now.year) return '${t.month}月${t.day}日 $hhmm';
+    return '${t.year}年${t.month}月${t.day}日 $hhmm';
+  }
 
   @override
   Widget build(BuildContext context) {
