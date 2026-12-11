@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../services/auth_api.dart';
 import '../../services/auth_manager.dart';
+import '../../services/pay_api.dart';
 import '../../shared/app_theme.dart';
 import '../../shared/desktop_layout.dart';
 import '../../shared/im_avatar.dart';
@@ -14,6 +15,8 @@ import 'notification_settings_page.dart';
 import 'profile_page.dart';
 import 'general/general_settings_page.dart';
 import 'general/appearanceSettings/appearance_settings_page.dart';
+import '../wallet/top_up_withdrawal_page.dart';
+import '../c2c/c2c_page.dart';
 
 class MePage extends StatefulWidget {
   const MePage({super.key});
@@ -70,6 +73,14 @@ class _MePageState extends State<MePage> {
         return () => _openSettings(context, const NotificationSettingsPage());
       case '通用':
         return () => _openSettings(context, const GeneralSettingsPage());
+      case '充值':
+        return () => _openSettings(context,
+            const TopUpAndWithdrawalPage(initialMode: TopUpWithdrawalMode.topUp));
+      case '提现':
+        return () => _openSettings(context,
+            const TopUpAndWithdrawalPage(initialMode: TopUpWithdrawalMode.withdrawal));
+      case 'C2C交易':
+        return () => _openSettings(context, const C2cPage());
     }
     return null;
   }
@@ -83,6 +94,9 @@ class _MePageState extends State<MePage> {
       // (Icons.chat_outlined, '聊天设置'),
       (Icons.palette_outlined, '外观设置'),
       (Icons.smart_toy_outlined, '通用'),
+      (Icons.account_balance_wallet_outlined, '充值'),
+      (Icons.currency_exchange_outlined, '提现'),
+      (Icons.swap_horiz, 'C2C交易'),
     ];
     // 登录用户资料（磁盘缓存 + 进页刷新）；接口无昵称时兜底「我」
     final nickname =
@@ -115,15 +129,26 @@ class _MePageState extends State<MePage> {
                     borderRadius: const BorderRadius.all(Radius.circular(37)),
                   ),
                   const SizedBox(width: 18),
-                  Text(
-                    nickname,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
+                  Expanded(
+                    child: Text(
+                      nickname,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 12),
+                  // USDT 钱包余额（点击进充值）
+                  _UsdtBalancePill(
+                    onTap: () => _openSettings(
+                        context,
+                        const TopUpAndWithdrawalPage(
+                            initialMode: TopUpWithdrawalMode.topUp)),
+                  ),
+                  const SizedBox(width: 12),
                   InkWell(
                     onTap: () => _openSettings(context, const MyQrcodePage()),
                     borderRadius: BorderRadius.circular(20),
@@ -180,6 +205,74 @@ class _MePageState extends State<MePage> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 顶部 USDT 余额胶囊：进页拉取 pay/wallet/balance，
+/// 失败静默显示「--」；点击进入充值页。
+class _UsdtBalancePill extends StatefulWidget {
+  const _UsdtBalancePill({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_UsdtBalancePill> createState() => _UsdtBalancePillState();
+}
+
+class _UsdtBalancePillState extends State<_UsdtBalancePill> {
+  WalletBalance? _balance;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    PayApi.getBalance().then((b) {
+      if (mounted) setState(() => _balance = b);
+    }).catchError((_) {
+      if (mounted) setState(() => _failed = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = _balance != null
+        ? formatWalletAmount(_balance!.balance)
+        : (_failed ? '--' : '…');
+    return GestureDetector(
+      onTap: widget.onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: const Color(0x33FFFFFF),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              '₮',
+              style: TextStyle(
+                  color: Color(0xFF27B38B),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              text,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(width: 2),
+            const Text(
+              'USDT',
+              style: TextStyle(color: Colors.white70, fontSize: 9),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
