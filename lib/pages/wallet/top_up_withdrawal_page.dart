@@ -284,11 +284,24 @@ class _ModeCard extends StatelessWidget {
   }
 }
 
-/// 充值表单：网络（TRON）+ 前往充值 / 查询充值订单 + 提示。
-class _TopUpForm extends StatelessWidget {
+/// 充值表单：网络（TRON）+ 金额输入 + 前往充值 / 查询充值订单 + 提示。
+class _TopUpForm extends StatefulWidget {
   const _TopUpForm({required this.onBalanceChanged});
 
   final Future<void> Function() onBalanceChanged;
+
+  @override
+  State<_TopUpForm> createState() => _TopUpFormState();
+}
+
+class _TopUpFormState extends State<_TopUpForm> {
+  final _amountController = TextEditingController();
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -301,7 +314,7 @@ class _TopUpForm extends StatelessWidget {
         const SizedBox(height: 18),
         const _SectionLabel('充值金额'),
         const SizedBox(height: 10),
-        _AmountField(controller: null, hint: '请输入充值金额'),
+        _AmountField(controller: _amountController, hint: '请输入充值金额'),
         const SizedBox(height: 20),
         _PrimaryButton(text: '前往充值', onTap: () => _openTopUpInfo(context)),
         const SizedBox(height: 12),
@@ -326,9 +339,11 @@ class _TopUpForm extends StatelessWidget {
   }
 
   void _openTopUpInfo(BuildContext context) {
-    // 金额在充值信息面板中输入（创建订单时带上）
+    // 金额可先在表单输入；面板预填，未填时在面板内输入
     showTopUpInformationSheet(context,
-        chain: 'tron_shasta', onBalanceChanged: onBalanceChanged);
+        chain: 'tron_shasta',
+        initialAmount: _amountController.text.trim(),
+        onBalanceChanged: widget.onBalanceChanged);
   }
 }
 
@@ -519,6 +534,7 @@ class _WithdrawalFormState extends State<_WithdrawalForm> {
 Future<void> showTopUpInformationSheet(
   BuildContext context, {
   required String chain,
+  String initialAmount = '',
   required Future<void> Function() onBalanceChanged,
 }) {
   return showModalBottomSheet<void>(
@@ -532,6 +548,7 @@ Future<void> showTopUpInformationSheet(
     enableDrag: false,
     builder: (context) => TopUpInformationSheet(
       chain: chain,
+      initialAmount: initialAmount,
       onBalanceChanged: onBalanceChanged,
     ),
   );
@@ -541,10 +558,12 @@ class TopUpInformationSheet extends StatefulWidget {
   const TopUpInformationSheet({
     super.key,
     required this.chain,
+    this.initialAmount = '',
     required this.onBalanceChanged,
   });
 
   final String chain;
+  final String initialAmount;
   final Future<void> Function() onBalanceChanged;
 
   @override
@@ -552,7 +571,9 @@ class TopUpInformationSheet extends StatefulWidget {
 }
 
 class _TopUpInformationSheetState extends State<TopUpInformationSheet> {
-  final _amountController = TextEditingController();
+  // late 初始化器可访问 widget：预填表单里已输入的金额
+  late final _amountController =
+      TextEditingController(text: widget.initialAmount);
 
   DepositOrder? _order;
   bool _loading = false;
