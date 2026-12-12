@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart' show Response;
 
 import 'api_client.dart';
-import 'pay_api.dart' show asNum;
+import 'pay_api.dart' show asNum, balanceRefreshSignal;
 
 /// 毫秒时间戳宽松解析：兼容 num / 毫秒数字符串 / ISO date-time 字符串。
 /// pay 后端部分字段返回 ISO 字符串，部分返回时间戳，这里统一转毫秒 int。
@@ -207,10 +207,28 @@ class C2cApi {
     return data is Map && data['set'] == true;
   }
 
+  /// 设置交易密码（6 位数字；已开启谷歌验证时需附带 totpCode）。
+  static Future<void> setTradePassword({
+    required String password,
+    String? totpCode,
+  }) async {
+    final resp = await ApiClient.dio.post(
+      '/app-api/pay/trade-password/set',
+      data: {
+        'password': password,
+        if (totpCode != null && totpCode.trim().isNotEmpty)
+          'totpCode': totpCode.trim(),
+      },
+    );
+    ApiClient.unwrap(resp);
+  }
+
   /// 发布广告（需交易密码）。
   static Future<void> createAd({required Map<String, dynamic> data}) async {
     final resp = await ApiClient.dio.post('/app-api/pay/c2c/ads', data: data);
     ApiClient.unwrap(resp);
+    // 卖单发布会冻结 USDT，广播余额刷新
+    balanceRefreshSignal.add(null);
   }
 
   /// 广告下架。
@@ -218,6 +236,8 @@ class C2cApi {
     final resp =
         await ApiClient.dio.put('/app-api/pay/c2c/ads/$id/offline', data: {});
     ApiClient.unwrap(resp);
+    // 下架解冻 USDT，广播余额刷新
+    balanceRefreshSignal.add(null);
   }
 
   /// 创建订单。
@@ -225,6 +245,8 @@ class C2cApi {
     final resp = await ApiClient.dio.post('/app-api/pay/c2c/orders', data: data);
     final map = ApiClient.unwrap(resp);
     if (map is! Map) throw ApiException(-1, '订单数据缺失');
+    // 下单冻结 USDT，广播余额刷新
+    balanceRefreshSignal.add(null);
     return C2cOrder.fromJson(Map<String, dynamic>.from(map));
   }
 
@@ -310,6 +332,8 @@ class C2cApi {
         'clientRequestId': 'cancel-${DateTime.now().microsecondsSinceEpoch}',
       },
     );
+    // 取消解冻 USDT，广播余额刷新
+    balanceRefreshSignal.add(null);
     return _parseOrder(resp);
   }
 
@@ -325,6 +349,8 @@ class C2cApi {
         'clientRequestId': 'release-${DateTime.now().microsecondsSinceEpoch}',
       },
     );
+    // 放币转出 USDT，广播余额刷新
+    balanceRefreshSignal.add(null);
     return _parseOrder(resp);
   }
 

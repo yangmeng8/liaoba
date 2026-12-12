@@ -23,6 +23,7 @@ import 'services/im_websocket.dart';
 import 'services/jpush_registration_upload.dart';
 import 'services/push_service.dart';
 import 'services/device_identity.dart';
+import 'services/pay_api.dart';
 import 'services/rtc_call_marks.dart';
 import 'services/version_service.dart';
 import 'shared/app_colors.dart';
@@ -399,6 +400,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             // Tab 切换触觉反馈（iOS Taptic tick / Android 触觉震动）
             HapticFeedback.selectionClick();
             setState(() => index = i);
+            // 切 tab 后刷新「我的」余额胶囊（IndexedStack 常驻不自动重建）
+            balanceRefreshSignal.add(null);
           },
           indicatorColor: Colors.transparent,
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
@@ -463,6 +466,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               onSelect: (i) {
                 HapticFeedback.selectionClick();
                 setState(() => index = i);
+                // 切 tab 后刷新「我的」余额胶囊（IndexedStack 常驻不自动重建）
+                balanceRefreshSignal.add(null);
               },
               onAvatarTap: _openDesktopMe,
               onSettingsTap: _openDesktopMe,
@@ -575,6 +580,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _desktopShowMe = true;
       _desktopConv = null;
     });
+    // 打开右栏「我的」面板时刷新余额胶囊
+    balanceRefreshSignal.add(null);
   }
 
   /// 桌面右栏内容：聊天 / 我的 / 空态（互斥；用户资料以弹框小窗口打开）。

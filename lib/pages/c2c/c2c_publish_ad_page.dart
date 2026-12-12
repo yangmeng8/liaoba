@@ -142,6 +142,8 @@ class _C2cPublishAdPageState extends State<C2cPublishAdPage> {
             const SizedBox(height: 10),
             _section(_paymentMethods()),
             const SizedBox(height: 10),
+            _section(_tradePasswordPanel()),
+            const SizedBox(height: 10),
             _section(_remarkField()),
             const SizedBox(height: 12),
             const Text(
@@ -164,10 +166,34 @@ class _C2cPublishAdPageState extends State<C2cPublishAdPage> {
                 child: const Text('发布'),
               ),
             ),
+            if (!_valid && _missingHint != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _missingHint!,
+                style: const TextStyle(color: Color(0xFFFFB547), fontSize: 10),
+              ),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  /// 发布按钮禁用时的缺失原因（按优先级返回第一条）。
+  String? get _missingHint {
+    if (!_tradePasswordSet) return '请先设置交易密码';
+    final price = _number(_price);
+    final total = _number(_total);
+    final min = _number(_min);
+    final max = _number(_max);
+    if (price == null || price <= 0) return '请填写单价';
+    if (total == null || total <= 0) return '请填写总量';
+    if (min == null || min <= 0) return '请填写单笔最小限额';
+    if (max == null) return '请填写单笔最大限额';
+    if (max < min) return '单笔最大不能小于最小';
+    if (max > total) return '单笔最大不能超过总量';
+    if (_selectedMethod == null) return '请选择收款方式';
+    return null;
   }
 
   Widget _section(Widget child) => Container(
@@ -318,9 +344,152 @@ class _C2cPublishAdPageState extends State<C2cPublishAdPage> {
         ),
         const SizedBox(height: 10),
         ..._methods.where((e) => e.enabled).map(_methodTile),
+        if (_methods.where((e) => e.enabled).isEmpty)
+          const Text(
+            '暂无启用的支付方式，请先在「支付方式」页添加',
+            style: TextStyle(color: Color(0xFFFFB547), fontSize: 10),
+          ),
       ],
     );
   }
+
+  /// 交易密码面板：未设置时提供「设置交易密码」入口。
+  Widget _tradePasswordPanel() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _label('交易密码'),
+        const SizedBox(height: 4),
+        Text(
+          _tradePasswordSet ? '已设置 · 发布广告与放币时验证' : '未设置 · 发布广告前需先设置 6 位数字交易密码',
+          style: TextStyle(
+            color: _tradePasswordSet
+                ? const Color(0xFF67D9B1)
+                : const Color(0xFFFFB547),
+            fontSize: 9,
+          ),
+        ),
+        if (!_tradePasswordSet) ...[
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 34,
+            child: OutlinedButton(
+              onPressed: _showSetTradePasswordDialog,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFFFFB547),
+                side: const BorderSide(color: Color(0xFF5A4A2E)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9),
+                ),
+              ),
+              child: const Text('设置交易密码', style: TextStyle(fontSize: 11)),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// 设置交易密码对话框：两次输入一致 + 6 位数字；谷歌验证码未开启可留空。
+  Future<void> _showSetTradePasswordDialog() async {
+    final passwordController = TextEditingController();
+    final confirmController = TextEditingController();
+    final totpController = TextEditingController();
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: const Color(0xFF18213A),
+          title: const Text(
+            '设置交易密码',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _passwordDialogField(passwordController, '6 位数字交易密码'),
+              const SizedBox(height: 10),
+              _passwordDialogField(confirmController, '再次输入确认'),
+              const SizedBox(height: 10),
+              TextField(
+                controller: totpController,
+                keyboardType: TextInputType.number,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(
+                  hintText: '谷歌验证码（未开启可留空）',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () {
+                final password = passwordController.text.trim();
+                if (password.length != 6 || int.tryParse(password) == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('密码须为 6 位数字')),
+                  );
+                  return;
+                }
+                if (password != confirmController.text.trim()) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('两次输入不一致')),
+                  );
+                  return;
+                }
+                Navigator.of(dialogContext).pop(true);
+              },
+              child: const Text('确认设置'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      try {
+        await C2cApi.setTradePassword(
+          password: passwordController.text.trim(),
+          totpCode: totpController.text,
+        );
+        if (!mounted) return;
+        setState(() => _tradePasswordSet = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('交易密码已设置')),
+        );
+      } on ApiException catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(e.msg)));
+        }
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('$error')));
+        }
+      }
+    } finally {
+      passwordController.dispose();
+      confirmController.dispose();
+      totpController.dispose();
+    }
+  }
+
+  Widget _passwordDialogField(TextEditingController controller, String hint) =>
+      TextField(
+        controller: controller,
+        obscureText: true,
+        maxLength: 6,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        style: const TextStyle(color: Colors.white),
+        decoration: InputDecoration(hintText: hint, counterText: ''),
+      );
 
   Widget _methodTile(C2cPaymentMethod method) => GestureDetector(
         onTap: () => setState(() => _selectedMethod = method.id),

@@ -1,4 +1,11 @@
+import 'dart:async';
+
 import 'api_client.dart';
+
+/// 钱包余额刷新信号（broadcast）：充值/提现/C2C 交易完成后、
+/// 从设置类页面返回「我的」、或切换到「我的」tab 时广播；
+/// 余额胶囊（me_page）订阅后重新拉取余额。
+final balanceRefreshSignal = StreamController<void>.broadcast();
 
 /// 宽松数值解析：兼容 num / 数字字符串 / null。
 num asNum(dynamic value) {

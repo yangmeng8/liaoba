@@ -51,12 +51,14 @@ class _MePageState extends State<MePage> {
 
   /// 桌面三栏：设置类页面居中弹框展示（弹框内嵌套导航，子页面在弹框内切换，
   /// 类似 Telegram PC 设置面板）；手机/窄窗口保持整页 push。
-  static void _openSettings(BuildContext context, Widget page) {
+  /// 返回「我的」后广播余额刷新（充值/提现/C2C 可能已改变余额）。
+  static Future<void> _openSettings(BuildContext context, Widget page) async {
     if (isDesktopLayout(context)) {
-      showSettingsDialog(context, page: page);
+      await showSettingsDialog(context, page: page);
     } else {
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
     }
+    balanceRefreshSignal.add(null);
   }
 
   static VoidCallback? _onItemTap(String title, BuildContext context) {
@@ -224,9 +226,23 @@ class _UsdtBalancePillState extends State<_UsdtBalancePill> {
   WalletBalance? _balance;
   bool _failed = false;
 
+  /// 余额刷新订阅：返回「我的」/ 切到「我的」tab / C2C 交易完成后重新拉取。
+  StreamSubscription<void>? _refreshSub;
+
   @override
   void initState() {
     super.initState();
+    _loadBalance();
+    _refreshSub = balanceRefreshSignal.stream.listen((_) => _loadBalance());
+  }
+
+  @override
+  void dispose() {
+    _refreshSub?.cancel();
+    super.dispose();
+  }
+
+  void _loadBalance() {
     PayApi.getBalance().then((b) {
       if (mounted) setState(() => _balance = b);
     }).catchError((_) {

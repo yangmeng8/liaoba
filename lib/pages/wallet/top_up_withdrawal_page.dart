@@ -46,6 +46,8 @@ class _TopUpAndWithdrawalPageState extends State<TopUpAndWithdrawalPage> {
         _usdtBalance = wallet.balance;
         _balanceLoading = false;
       });
+      // 余额变化（充值到账/提现后回调本函数）：广播给「我的」余额胶囊
+      balanceRefreshSignal.add(null);
     } catch (_) {
       if (!mounted) return;
       setState(() => _balanceLoading = false);
