@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../services/api_client.dart';
@@ -167,20 +168,7 @@ class _BalanceCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 30,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: Color(0xFF27B38B),
-              shape: BoxShape.circle,
-            ),
-            child: const Text(
-              '₮',
-              style: TextStyle(
-                  color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-          ),
+          SvgPicture.asset('assets/icon_usdt.svg', width: 30, height: 30),
           const SizedBox(width: 10),
           Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -463,7 +451,11 @@ class _WithdrawalFormState extends State<_WithdrawalForm> {
                 children: [
                   const _SectionLabel('币种'),
                   const SizedBox(height: 10),
-                  _StaticNetworkField(name: 'USDT', symbol: '₮', badgeColor: Color(0xFF27B38B)),
+                  _StaticNetworkField(
+                    name: 'USDT',
+                    icon: SvgPicture.asset('assets/icon_usdt.svg',
+                        width: 24, height: 24),
+                  ),
                 ],
               ),
             ),
@@ -1007,11 +999,12 @@ class _SectionLabel extends StatelessWidget {
 
 /// 网络静态展示卡（充值只有 TRON 单网络，无需下拉）。
 class _StaticNetworkField extends StatelessWidget {
-  const _StaticNetworkField({this.name = 'TRON(TRC20)', this.symbol = 'T', this.badgeColor});
+  const _StaticNetworkField({this.name = 'TRON(TRC20)', this.icon});
 
   final String name;
-  final String symbol;
-  final Color? badgeColor;
+
+  /// 徽标（USDT svg 币图）；为空时显示默认 TRON 红圆 T 标。
+  final Widget? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -1025,22 +1018,25 @@ class _StaticNetworkField extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 24,
-            height: 24,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: badgeColor ?? const Color(0xFFE52A4B),
-              shape: BoxShape.circle,
+          if (icon != null)
+            SizedBox(width: 24, height: 24, child: icon!)
+          else
+            Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                color: Color(0xFFE52A4B),
+                shape: BoxShape.circle,
+              ),
+              child: const Text(
+                'T',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700),
+              ),
             ),
-            child: Text(
-              symbol,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700),
-            ),
-          ),
           const SizedBox(width: 8),
           Text(
             name,

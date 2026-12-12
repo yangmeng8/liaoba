@@ -207,18 +207,11 @@ class C2cApi {
     return data is Map && data['set'] == true;
   }
 
-  /// 设置交易密码（6 位数字；已开启谷歌验证时需附带 totpCode）。
-  static Future<void> setTradePassword({
-    required String password,
-    String? totpCode,
-  }) async {
+  /// 设置交易密码（6 位数字；设置与修改共用此接口，无需谷歌验证码）。
+  static Future<void> setTradePassword(String password) async {
     final resp = await ApiClient.dio.post(
       '/app-api/pay/trade-password/set',
-      data: {
-        'password': password,
-        if (totpCode != null && totpCode.trim().isNotEmpty)
-          'totpCode': totpCode.trim(),
-      },
+      data: {'password': password},
     );
     ApiClient.unwrap(resp);
   }

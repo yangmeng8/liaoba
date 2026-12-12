@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../../services/auth_api.dart';
 import '../../services/auth_manager.dart';
 import '../../services/pay_api.dart';
@@ -266,13 +267,7 @@ class _UsdtBalancePillState extends State<_UsdtBalancePill> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              '₮',
-              style: TextStyle(
-                  color: Color(0xFF27B38B),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700),
-            ),
+            SvgPicture.asset('assets/icon_usdt.svg', width: 14, height: 14),
             const SizedBox(width: 4),
             Text(
               text,

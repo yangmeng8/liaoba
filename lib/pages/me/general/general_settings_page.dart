@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../../services/auth_api.dart';
 import '../../../services/auth_manager.dart';
+import '../../../services/c2c_api.dart';
 import '../../../services/im_websocket.dart';
 import '../../../services/jpush_registration_upload.dart';
 import '../../../services/version_service.dart';
@@ -14,6 +15,7 @@ import '../../logInAndSignUp/login_page.dart';
 import 'security/account_security_page.dart';
 import 'feedback_page.dart';
 import 'about_page.dart';
+import 'trade_password_page.dart';
 
 class GeneralSettingsPage extends StatefulWidget {
   const GeneralSettingsPage({super.key});
@@ -29,11 +31,43 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
   /// 当前 App 版本号（检查更新 cell 右侧展示）。
   String _currentVersion = '';
 
+  /// 交易密码是否已设置（pay/trade-password/status；失败按未设置展示）。
+  bool _tradePasswordSet = false;
+  bool _tradePasswordLoading = true;
+
   @override
   void initState() {
     super.initState();
     _refreshCacheSize();
     _refreshCurrentVersion();
+    _refreshTradePasswordStatus();
+  }
+
+  /// 拉交易密码设置状态（行右侧展示「未设置/已设置」）。
+  Future<void> _refreshTradePasswordStatus() async {
+    bool set = false;
+    try {
+      set = await C2cApi.hasTradePassword();
+    } catch (_) {
+      set = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      _tradePasswordSet = set;
+      _tradePasswordLoading = false;
+    });
+  }
+
+  /// 进入交易密码设置/修改页；保存成功后刷新行状态。
+  Future<void> _openTradePasswordPage() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => TradePasswordPage(isPasswordSet: _tradePasswordSet),
+      ),
+    );
+    if (changed == true && mounted) {
+      setState(() => _tradePasswordSet = true);
+    }
   }
 
   /// 拉当前版本号（package_info_plus）。
@@ -202,6 +236,14 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                             builder: (_) => const AccountSecurityPage(),
                           ),
                         ),
+                      ),
+                      _SettingRow(
+                        title: '交易密码',
+                        // 右侧展示设置状态；加载中显示占位
+                        trailing: _tradePasswordLoading
+                            ? '—'
+                            : (_tradePasswordSet ? '修改' : '未设置'),
+                        onTap: _openTradePasswordPage,
                       ),
                     ],
                   ),

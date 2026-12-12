@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../services/api_client.dart';
 import '../../services/c2c_api.dart';
+import '../me/general/trade_password_page.dart';
 
 /// C2C 发布广告页（发布/重新发布，需交易密码确认）。
 class C2cPublishAdPage extends StatefulWidget {
@@ -375,7 +376,7 @@ class _C2cPublishAdPageState extends State<C2cPublishAdPage> {
             width: double.infinity,
             height: 34,
             child: OutlinedButton(
-              onPressed: _showSetTradePasswordDialog,
+              onPressed: _openTradePasswordPage,
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFFFFB547),
                 side: const BorderSide(color: Color(0xFF5A4A2E)),
@@ -391,105 +392,17 @@ class _C2cPublishAdPageState extends State<C2cPublishAdPage> {
     );
   }
 
-  /// 设置交易密码对话框：两次输入一致 + 6 位数字；谷歌验证码未开启可留空。
-  Future<void> _showSetTradePasswordDialog() async {
-    final passwordController = TextEditingController();
-    final confirmController = TextEditingController();
-    final totpController = TextEditingController();
-    try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          backgroundColor: const Color(0xFF18213A),
-          title: const Text(
-            '设置交易密码',
-            style: TextStyle(color: Colors.white),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _passwordDialogField(passwordController, '6 位数字交易密码'),
-              const SizedBox(height: 10),
-              _passwordDialogField(confirmController, '再次输入确认'),
-              const SizedBox(height: 10),
-              TextField(
-                controller: totpController,
-                keyboardType: TextInputType.number,
-                style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(
-                  hintText: '谷歌验证码（未开启可留空）',
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('取消'),
-            ),
-            TextButton(
-              onPressed: () {
-                final password = passwordController.text.trim();
-                if (password.length != 6 || int.tryParse(password) == null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('密码须为 6 位数字')),
-                  );
-                  return;
-                }
-                if (password != confirmController.text.trim()) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('两次输入不一致')),
-                  );
-                  return;
-                }
-                Navigator.of(dialogContext).pop(true);
-              },
-              child: const Text('确认设置'),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true || !mounted) return;
-      try {
-        await C2cApi.setTradePassword(
-          password: passwordController.text.trim(),
-          totpCode: totpController.text,
-        );
-        if (!mounted) return;
-        setState(() => _tradePasswordSet = true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('交易密码已设置')),
-        );
-      } on ApiException catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(e.msg)));
-        }
-      } catch (error) {
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text('$error')));
-        }
-      }
-    } finally {
-      passwordController.dispose();
-      confirmController.dispose();
-      totpController.dispose();
+  /// 跳交易密码设置页；保存成功后本页状态同步为已设置（发布按钮解禁）。
+  Future<void> _openTradePasswordPage() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => const TradePasswordPage(isPasswordSet: false),
+      ),
+    );
+    if (changed == true && mounted) {
+      setState(() => _tradePasswordSet = true);
     }
   }
-
-  Widget _passwordDialogField(TextEditingController controller, String hint) =>
-      TextField(
-        controller: controller,
-        obscureText: true,
-        maxLength: 6,
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        style: const TextStyle(color: Colors.white),
-        decoration: InputDecoration(hintText: hint, counterText: ''),
-      );
 
   Widget _methodTile(C2cPaymentMethod method) => GestureDetector(
         onTap: () => setState(() => _selectedMethod = method.id),

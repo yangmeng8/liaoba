@@ -88,6 +88,7 @@ flutter:
     - assets/icon.png
     - assets/alipay.svg
     - assets/wechat.svg
+    - assets/icon_usdt.svg
     - assets/sounds/notify.wav
     - assets/sounds/ringtone_reflection.wav
     - assets/sounds/ringback.wav
