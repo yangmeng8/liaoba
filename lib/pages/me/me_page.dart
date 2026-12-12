@@ -34,9 +34,11 @@ class _MePageState extends State<MePage> {
   void initState() {
     super.initState();
     // 进页刷新用户资料（昵称/头像）；缓存兜底，失败静默
-    AuthApi.loadUserProfile().then((_) {
-      if (mounted) setState(() {});
-    }).catchError((_) {});
+    AuthApi.loadUserProfile()
+        .then((_) {
+          if (mounted) setState(() {});
+        })
+        .catchError((_) {});
     // 资料页改头像/昵称/签名等：changes 广播触发重建
     //（IndexedStack 常驻 tab，切回时不会自动 rebuild）
     _profileSub = AuthManager.instance.changes.listen((_) {
@@ -77,11 +79,17 @@ class _MePageState extends State<MePage> {
       case '通用':
         return () => _openSettings(context, const GeneralSettingsPage());
       case '充值':
-        return () => _openSettings(context,
-            const TopUpAndWithdrawalPage(initialMode: TopUpWithdrawalMode.topUp));
+        return () => _openSettings(
+          context,
+          const TopUpAndWithdrawalPage(initialMode: TopUpWithdrawalMode.topUp),
+        );
       case '提现':
-        return () => _openSettings(context,
-            const TopUpAndWithdrawalPage(initialMode: TopUpWithdrawalMode.withdrawal));
+        return () => _openSettings(
+          context,
+          const TopUpAndWithdrawalPage(
+            initialMode: TopUpWithdrawalMode.withdrawal,
+          ),
+        );
       case 'C2C交易':
         return () => _openSettings(context, const C2cPage());
     }
@@ -102,10 +110,9 @@ class _MePageState extends State<MePage> {
       (Icons.swap_horiz, 'C2C交易'),
     ];
     // 登录用户资料（磁盘缓存 + 进页刷新）；接口无昵称时兜底「我」
-    final nickname =
-        (AuthManager.instance.nickname ?? '').trim().isNotEmpty
-            ? AuthManager.instance.nickname!.trim()
-            : '我';
+    final nickname = (AuthManager.instance.nickname ?? '').trim().isNotEmpty
+        ? AuthManager.instance.nickname!.trim()
+        : '我';
     final avatar = AuthManager.instance.avatar ?? '';
     return Column(
       children: [
@@ -122,50 +129,69 @@ class _MePageState extends State<MePage> {
             bottom: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(28, 22, 18, 0),
-              child: Row(
+              child: Stack(
                 children: [
-                  // 用户头像（网络头像 / 字母色卡兜底，圆形）
-                  ImAvatar(
-                    src: avatar,
-                    name: nickname,
-                    size: 74,
-                    borderRadius: const BorderRadius.all(Radius.circular(37)),
-                  ),
-                  const SizedBox(width: 18),
-                  Expanded(
-                    child: Text(
-                      nickname,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  // USDT 钱包余额（点击进充值）
-                  _UsdtBalancePill(
-                    onTap: () => _openSettings(
-                        context,
-                        const TopUpAndWithdrawalPage(
-                            initialMode: TopUpWithdrawalMode.topUp)),
-                  ),
-                  const SizedBox(width: 12),
-                  InkWell(
-                    onTap: () => _openSettings(context, const MyQrcodePage()),
-                    borderRadius: BorderRadius.circular(20),
+                  // 头像/昵称/二维码行：垂直居中于顶部区域
+                  Center(
                     child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: const [
-                        Icon(Icons.qr_code_2, color: Colors.white, size: 26),
-                        SizedBox(width: 10),
-                        Icon(
-                          Icons.chevron_right,
-                          color: Colors.white,
-                          size: 26,
+                      children: [
+                        // 用户头像（网络头像 / 字母色卡兜底，圆形）
+                        ImAvatar(
+                          src: avatar,
+                          name: nickname,
+                          size: 74,
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(37),
+                          ),
+                        ),
+                        const SizedBox(width: 18),
+                        Expanded(
+                          child: Text(
+                            nickname,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 21,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        InkWell(
+                          onTap: () =>
+                              _openSettings(context, const MyQrcodePage()),
+                          borderRadius: BorderRadius.circular(20),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.qr_code_2,
+                                color: Colors.white,
+                                size: 26,
+                              ),
+                              SizedBox(width: 10),
+                              Icon(
+                                Icons.chevron_right,
+                                color: Colors.white,
+                                size: 26,
+                              ),
+                            ],
+                          ),
                         ),
                       ],
+                    ),
+                  ),
+                  // USDT 钱包余额胶囊：悬浮右上角，点击进充值
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: _UsdtBalancePill(
+                      onTap: () => _openSettings(
+                        context,
+                        const TopUpAndWithdrawalPage(
+                          initialMode: TopUpWithdrawalMode.topUp,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -179,8 +205,9 @@ class _MePageState extends State<MePage> {
             child: Material(
               clipBehavior: Clip.antiAlias,
               color: context.colors.card,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(22)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(22),
+              ),
               child: ListView.builder(
                 padding: const EdgeInsets.only(top: 8),
                 itemCount: items.length,
@@ -194,15 +221,14 @@ class _MePageState extends State<MePage> {
                   leading: Icon(items[i].$1, size: 24),
                   title: Text(
                     items[i].$2,
-                    style: TextStyle(
-                        fontSize: 18, color: context.colors.text),
+                    style: TextStyle(fontSize: 18, color: context.colors.text),
                   ),
                   trailing: Icon(
                     Icons.chevron_right,
                     size: 24,
                     color: context.colors.muted,
                   ),
-              ),
+                ),
               ),
             ),
           ),
@@ -244,11 +270,13 @@ class _UsdtBalancePillState extends State<_UsdtBalancePill> {
   }
 
   void _loadBalance() {
-    PayApi.getBalance().then((b) {
-      if (mounted) setState(() => _balance = b);
-    }).catchError((_) {
-      if (mounted) setState(() => _failed = true);
-    });
+    PayApi.getBalance()
+        .then((b) {
+          if (mounted) setState(() => _balance = b);
+        })
+        .catchError((_) {
+          if (mounted) setState(() => _failed = true);
+        });
   }
 
   @override
@@ -272,9 +300,10 @@ class _UsdtBalancePillState extends State<_UsdtBalancePill> {
             Text(
               text,
               style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600),
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(width: 2),
             const Text(

@@ -9,6 +9,7 @@ import '../../services/api_client.dart';
 import '../../services/pay_api.dart';
 import '../../shared/app_colors.dart';
 import '../../shared/app_theme.dart';
+import '../../shared/app_toast.dart';
 import 'wallet_records_page.dart';
 
 /// 充值/提现页（由 one_u 项目迁移；IM 端仅 USDT，
@@ -695,11 +696,8 @@ class _TopUpInformationSheetState extends State<TopUpInformationSheet> {
       Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(ApiClient.errorMessage(e)),
-            behavior: SnackBarBehavior.floating),
-      );
+      // 弹框内 SnackBar 会被 bottom sheet 遮挡，改用根 Overlay 悬浮 toast
+      showFloatingToast(context, ApiClient.errorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -708,10 +706,8 @@ class _TopUpInformationSheetState extends State<TopUpInformationSheet> {
   Future<void> _copyText(String text) async {
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-          content: Text('已复制'), behavior: SnackBarBehavior.floating),
-    );
+    // 弹框内 SnackBar 会被 bottom sheet 遮挡，改用根 Overlay 悬浮 toast
+    showFloatingToast(context, '已复制');
   }
 
   int _secondsLeft(DateTime? expiresAt) {
@@ -857,8 +853,11 @@ class _TopUpInformationSheetState extends State<TopUpInformationSheet> {
                   InkWell(
                     onTap: () => _copyText(order.orderNo),
                     borderRadius: BorderRadius.circular(18),
-                    child: Icon(Icons.copy_rounded,
-                        color: colors.muted, size: 17),
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(Icons.copy_rounded,
+                          color: colors.muted, size: 17),
+                    ),
                   ),
                 ],
               ),
@@ -956,8 +955,11 @@ class _TopUpInformationSheetState extends State<TopUpInformationSheet> {
                   InkWell(
                     onTap: () => _copyText(order.depositAddress),
                     borderRadius: BorderRadius.circular(18),
-                    child: Icon(Icons.copy_rounded,
-                        color: colors.muted, size: 18),
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(Icons.copy_rounded,
+                          color: colors.muted, size: 18),
+                    ),
                   ),
                 ],
               ),

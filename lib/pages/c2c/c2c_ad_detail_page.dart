@@ -29,6 +29,11 @@ class _C2cAdDetailPageState extends State<C2cAdDetailPage> {
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  /// 拉广告详情 + 本人启用的支付方式（去添加支付方式返回后重调刷新）。
+  void _load() {
     Future.wait([
       C2cApi.getAdDetail(widget.adId),
       C2cApi.getPaymentMethods(),
@@ -382,11 +387,15 @@ class _C2cAdDetailPageState extends State<C2cAdDetailPage> {
                       ),
                     ),
                     child: TextButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const C2cEditPaymentMethodPage(),
-                        ),
-                      ),
+                      onPressed: () async {
+                        // 添加完成返回后重拉本人支付方式，付款方式区即时显示
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const C2cEditPaymentMethodPage(),
+                          ),
+                        );
+                        if (mounted) _load();
+                      },
                       child: const Text(
                         '去添加支付方式',
                         style: TextStyle(
