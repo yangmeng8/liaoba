@@ -3,6 +3,7 @@ import 'dart:math';
 
 import '../models/im_conversation.dart';
 import '../models/im_message.dart';
+import '../models/redpack_models.dart';
 import '../services/auth_manager.dart';
 import '../shared/json_utils.dart';
 
@@ -671,6 +672,25 @@ class ChatMessage {
           ? MaterialPayload.fromJson(contentMap)
           : null;
 
+  /// 红包消息负载（文本消息 content 内嵌 businessID=red-envelope；
+  /// 红包/转账以文本消息承载业务 JSON，对齐 app_im 自定义消息协议）。
+  RedEnvelopeMessageData? get redEnvelopePayload {
+    if (type != ChatMsgType.text) return null;
+    if (contentMap['businessID']?.toString() != ChatBusinessID.redEnvelope) {
+      return null;
+    }
+    return RedEnvelopeMessageData.fromMap(contentMap);
+  }
+
+  /// 转账消息负载（文本消息 content 内嵌 businessID=transfer-accounts）。
+  TransferMessageData? get transferPayload {
+    if (type != ChatMsgType.text) return null;
+    if (contentMap['businessID']?.toString() != ChatBusinessID.transfer) {
+      return null;
+    }
+    return TransferMessageData.fromMap(contentMap);
+  }
+
   /// 名片消息 payload（非名片消息返回 null）。
   CardPayload? get cardPayload => type == ChatMsgType.card
       ? (contentMap['targetId'] != null &&
@@ -725,6 +745,11 @@ class ChatMessage {
     }
     switch (type) {
       case ChatMsgType.text:
+        // 红包/转账业务消息：给方括号摘要
+        final red = redEnvelopePayload;
+        if (red != null) return '[红包] ${red.postscript}';
+        final transfer = transferPayload;
+        if (transfer != null) return '[转账] ${transfer.totalAmount} USDT';
         return extractTextContent(content);
       case ChatMsgType.voice:
         return '[语音]';

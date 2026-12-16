@@ -775,8 +775,17 @@ String? mediaSummaryLabel(int type) => switch (type) {
 String extractTextContent(String content) {
   try {
     final decoded = jsonDecode(content);
-    if (decoded is Map && decoded['content'] != null) {
-      return decoded['content'].toString();
+    if (decoded is Map) {
+      if (decoded['content'] != null) {
+        return decoded['content'].toString();
+      }
+      // 红包/转账业务消息（文本消息内嵌 businessID）：给方括号摘要
+      switch (decoded['businessID']?.toString()) {
+        case 'red-envelope':
+          return '[红包]';
+        case 'transfer-accounts':
+          return '[转账]';
+      }
     }
   } catch (_) {
     // 非 JSON 格式，按原始文本处理

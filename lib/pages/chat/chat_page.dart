@@ -24,6 +24,7 @@ import '../../models/im_conversation.dart';
 import '../../models/im_face.dart';
 import '../../models/im_message.dart';
 import '../../models/im_ws_frame.dart';
+import '../../models/redpack_models.dart';
 import '../../rtc/rtc_controller.dart';
 import '../../stores/chat_background_store.dart';
 import '../../stores/presence_store.dart';
@@ -51,6 +52,9 @@ import 'hold_to_talk_button.dart';
 import 'image_preview_with_edit_page.dart';
 import '../contacts/user_profile_page.dart';
 import 'material_detail_page.dart';
+import '../redpack/chat_business_cards.dart';
+import '../redpack/red_envelope_page.dart';
+import '../redpack/transfer_page.dart';
 
 /// 聊天页（对应 H5 MessagePanel）：
 /// - 首屏 maxId=null 拉最新一页；reverse ListView 向上滚动 maxId 游标翻页
@@ -1752,6 +1756,66 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     _performSend(message);
   }
 
+  // ==================== 红包/转账（更多面板入口） ====================
+
+  /// 发红包：红包页 pop 回结果后构造红包消息发送
+  /// （type=text + content 内嵌红包业务负载，复用文本消息链路）。
+  Future<void> _handleSendRedEnvelope() async {
+    setState(() => _morePanelOpen = false);
+    final result = await Navigator.of(context).push<RedEnvelopeSendResult>(
+      MaterialPageRoute(
+        builder: (_) => RedEnvelopePage(
+          targetUserId: _isGroup ? 0 : widget.targetId,
+          groupMemberCount: 0,
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    final content = RedEnvelopeMessageData.buildPayload(
+      id: result.redpackId,
+      totalAmount: result.totalAmount,
+      total: result.total,
+      postscript: result.postscript,
+      isGroup: _isGroup,
+    );
+    _sendBusinessMessage(content);
+  }
+
+  /// 转账（仅私聊）：转账页 pop 回结果后构造转账消息发送。
+  Future<void> _handleSendTransfer() async {
+    setState(() => _morePanelOpen = false);
+    final result = await Navigator.of(context).push<TransferSendResult>(
+      MaterialPageRoute(
+        builder: (_) => TransferPage(
+          recipientId: widget.targetId,
+          recipientNickname: widget.title,
+          recipientAvatar: widget.avatar,
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    final content = TransferMessageData.buildPayload(
+      id: result.transferId,
+      totalAmount: result.totalAmount,
+      postscript: '转账备注',
+    );
+    _sendBusinessMessage(content);
+  }
+
+  /// 业务消息统一发送（乐观占位 → 服务端确认替换，复用文本消息链路）。
+  void _sendBusinessMessage(String content) {
+    final msg = ChatMessage(
+      clientMessageId: generateClientMessageId(),
+      senderId: AuthManager.instance.userId ?? 0,
+      type: ChatMsgType.text,
+      content: content,
+      sendTime: DateTime.now(),
+      status: ChatMessageStatus.sending,
+      isSelf: true,
+    );
+    unawaited(_performSend(msg));
+  }
+
   // ==================== 已读 ====================
 
   /// 已读上报（去重）：最新服务端消息 id 超过上次上报位置才调接口。
@@ -2624,6 +2688,21 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               color: const Color(0xFFAF52DE),
               onTap: _handleSendFile,
             ),
+            // 红包（私聊/群聊均可发）
+            _buildMoreItem(
+              icon: Icons.card_giftcard,
+              label: '红包',
+              color: const Color(0xFFE94B3C),
+              onTap: _handleSendRedEnvelope,
+            ),
+            // 转账（仅私聊）
+            if (_isPrivate)
+              _buildMoreItem(
+                icon: Icons.currency_exchange,
+                label: '转账',
+                color: const Color(0xFFFF9D2E),
+                onTap: _handleSendTransfer,
+              ),
             // 回执消息开关（仅群聊：发送时带 receipt，接收端显示已读回执）
             if (_isGroup)
               _buildMoreItem(
@@ -2869,9 +2948,17 @@ class _MessageItem extends StatelessWidget {
       );
     }
 
-    // 气泡内容按消息类型分发：私聊通话记录 / 语音条 / 表情大图 / 图片 / 视频 / 文件 / 文本
+    // 气泡内容按消息类型分发：红包/转账卡片 / 私聊通话记录 / 语音条 / 表情大图 /
+    // 图片 / 视频 / 文件 / 名片 / 频道素材 / 文本
     Widget content;
-    if (message.isPrivateRtcCallEnd) {
+    final redEnvelope = message.redEnvelopePayload;
+    final transferMsg = message.transferPayload;
+    if (redEnvelope != null) {
+      // 红包卡片（文本消息 content 内嵌红包业务负载）
+      content = RedEnvelopeCard(data: redEnvelope, isFromSelf: isSelf);
+    } else if (transferMsg != null) {
+      content = TransferCard(data: transferMsg, isFromSelf: isSelf);
+    } else if (message.isPrivateRtcCallEnd) {
       // 私聊通话结束：电话气泡（phone 图标 + 视角文案），点击重拨
       //（多选模式点击切换选中，不重拨——对齐 H5 onRtcRedial 的 selectMode 判断）
       final rtc = message.rtcCallPayload!;
@@ -3016,8 +3103,11 @@ class _MessageItem extends StatelessWidget {
     }
 
     final isVoice = message.type == ChatMsgType.voice;
-    // 表情/图片/视频/频道素材为 plain 气泡（对齐 H5）：不加背景色，直接透出会话背景
+    // 表情/图片/视频/频道素材/红包转账卡片为 plain 气泡（对齐 H5）：
+    // 不加背景色，直接透出会话背景（红包卡片自带橙底）
     final isPlainMedia =
+        redEnvelope != null ||
+        transferMsg != null ||
         message.type == ChatMsgType.face ||
         message.type == ChatMsgType.image ||
         message.type == ChatMsgType.video ||
@@ -3059,12 +3149,14 @@ class _MessageItem extends StatelessWidget {
       child: Container(
         constraints: const BoxConstraints(maxWidth: 260),
         padding:
-            (message.type == ChatMsgType.face ||
+            (redEnvelope != null ||
+                transferMsg != null ||
+                message.type == ChatMsgType.face ||
                 message.type == ChatMsgType.image ||
                 message.type == ChatMsgType.video ||
                 message.type == ChatMsgType.material)
             ? EdgeInsets
-                  .zero // 表情/图片/视频/频道素材大图不加内边距
+                  .zero // 红包转账卡片/表情/图片/视频/频道素材大图不加内边距
             : const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
           color: isPlainMedia ? null : (isSelf ? AppColors.lime : colors.card),
