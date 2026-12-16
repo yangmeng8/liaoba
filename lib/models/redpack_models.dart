@@ -43,6 +43,8 @@ class RedEnvelopeMessageData {
       );
 
   /// 构造消息 content JSON（作为文本消息 content 发送）。
+  /// content 字段为显示文本（后端要求 content JSON 必含 content），
+  /// 其余业务字段并列内嵌，接收端按 businessID 识别。
   static String buildPayload({
     required String id,
     required num totalAmount,
@@ -51,6 +53,7 @@ class RedEnvelopeMessageData {
     required bool isGroup,
   }) =>
       jsonEncode({
+        'content': '[红包] $postscript',
         'businessID': ChatBusinessID.redEnvelope,
         'id': id,
         'totalAmount': totalAmount,
@@ -84,12 +87,14 @@ class TransferMessageData {
       );
 
   /// 构造消息 content JSON（作为文本消息 content 发送）。
+  /// content 字段为显示文本（后端要求 content JSON 必含 content）。
   static String buildPayload({
     required String id,
     required num totalAmount,
     required String postscript,
   }) =>
       jsonEncode({
+        'content': '[转账] $totalAmount USDT',
         'businessID': ChatBusinessID.transfer,
         'id': id,
         'totalAmount': totalAmount,
