@@ -2644,20 +2644,23 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     });
   }
 
-  /// 更多（+）面板：照片/拍摄/视频/文件 四宫格。
+  /// 更多（+）面板：照片/拍摄/视频/文件/红包/转账 网格。
+  /// 桌面端宽窗口用 6 列（单聊 6 项、群聊 5 项+回执，恰好一行），
+  /// 手机端保持 4 列（两行）。
   Widget _buildMorePanel(ThemeColors colors) {
     final isLight = Theme.of(context).brightness == Brightness.light;
     final panelColor = isLight
         ? ChatBackgroundStore.instance.bg.gradient.colors.last
         : colors.bg;
     final height = MediaQuery.of(context).size.height * 0.32;
+    final crossCount = isDesktopLayout(context) ? 6 : 4;
     return Container(
       height: height,
       color: panelColor,
       child: SafeArea(
         top: false,
         child: GridView.count(
-          crossAxisCount: 4,
+          crossAxisCount: crossCount,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
           mainAxisSpacing: 16,
           crossAxisSpacing: 16,
