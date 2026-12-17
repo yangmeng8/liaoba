@@ -96,13 +96,30 @@ class PayApi {
     return WalletWithdrawalPage.fromJson(Map<String, dynamic>.from(data));
   }
 
-  /// 提现（USDT 到链上地址）。
-  static Future<void> withdraw({required num amount, required String toAddress}) async {
+  /// 提现（USDT 到链上地址，需交易密码）。
+  static Future<void> withdraw({
+    required num amount,
+    required String toAddress,
+    required String tradePassword,
+  }) async {
     final resp = await ApiClient.dio.post(
       '/app-api/pay/wallet/withdraw',
-      data: {'amount': amount, 'toAddress': toAddress, 'accountType': 1},
+      data: {
+        'amount': amount,
+        'toAddress': toAddress,
+        'accountType': 1,
+        'tradePassword': tradePassword,
+      },
     );
     ApiClient.unwrap(resp);
+  }
+
+  /// 提现配置（最低提现金额 + 手续费比例）。
+  static Future<WithdrawConfig> getWithdrawConfig() async {
+    final resp = await ApiClient.dio.get('/app-api/pay/wallet/withdraw-config');
+    final data = ApiClient.unwrap(resp);
+    if (data is! Map) throw ApiException(-1, '获取提现配置失败');
+    return WithdrawConfig.fromJson(Map<String, dynamic>.from(data));
   }
 
   /// 取消充值订单。
@@ -115,9 +132,24 @@ class PayApi {
   }
 }
 
+/// 提现配置（最低提现金额 + 手续费比例）。
+class WithdrawConfig {
+  const WithdrawConfig({required this.withdrawMin, required this.feeRate});
+
+  factory WithdrawConfig.fromJson(Map<String, dynamic> json) => WithdrawConfig(
+        withdrawMin: asNum(json['withdrawMin']).toDouble(),
+        feeRate: asNum(json['feeRate']).toDouble(),
+      );
+
+  /// 最低提现金额（USDT）。
+  final double withdrawMin;
+
+  /// 手续费比例（如 0.05 = 5%）。
+  final double feeRate;
+}
+
 /// 钱包余额。
-class WalletBalance {
-  const WalletBalance({
+class WalletBalance {  const WalletBalance({
     required this.balance,
     required this.frozen,
     required this.commissionBalance,

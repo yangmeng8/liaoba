@@ -10,6 +10,7 @@ import '../../services/pay_api.dart';
 import '../../shared/app_colors.dart';
 import '../../shared/app_theme.dart';
 import '../../shared/app_toast.dart';
+import '../../shared/trade_password_dialog.dart';
 import 'wallet_records_page.dart';
 
 /// 充值/提现页（由 one_u 项目迁移；IM 端仅 USDT，
@@ -161,28 +162,46 @@ class _BalanceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Container(
-      height: 66,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
       decoration: BoxDecoration(
         color: colors.card,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
       ),
-      child: Row(
+      child: Column(
         children: [
-          SvgPicture.asset('assets/icon_usdt.svg', width: 30, height: 30),
-          const SizedBox(width: 10),
-          Column(
+          // 币种图标（与钱包页同款）
+          SvgPicture.asset('assets/icon_usdt.svg', width: 56, height: 56),
+          const SizedBox(height: 12),
+          Text(
+            '我的零钱',
+            style: TextStyle(color: colors.text, fontSize: 13),
+          ),
+          const SizedBox(height: 6),
+          // 金额：USDT 单位在金额左侧（小字），与数字顶部对齐
+          Row(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('USDT',
-                  style: TextStyle(color: colors.muted, fontSize: 12)),
-              Text(
-                loading ? '…' : usdtBalance,
-                style: TextStyle(
-                  color: colors.text,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
+              // 数字字形实际顶部比行框顶更低，USDT 下移补齐视觉顶对齐
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'USDT',
+                  style: TextStyle(color: colors.text, fontSize: 16, height: 1),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  loading ? '…' : usdtBalance,
+                  style: TextStyle(
+                    color: colors.text,
+                    fontSize: 40,
+                    fontWeight: FontWeight.w700,
+                    height: 1,
+                  ),
                 ),
               ),
             ],
@@ -353,8 +372,8 @@ class _WithdrawalForm extends StatefulWidget {
 }
 
 class _WithdrawalFormState extends State<_WithdrawalForm> {
-  /// 提现手续费（USDT，与 one_u 业务一致）。
-  static const num _fee = 2.5;
+  /// 提现配置（最低金额 + 手续费比例，接口拉取；失败时兜底不阻塞提交校验）。
+  WithdrawConfig? _config;
 
   final _addressController = TextEditingController();
   final _amountController = TextEditingController();
@@ -363,6 +382,11 @@ class _WithdrawalFormState extends State<_WithdrawalForm> {
   @override
   void initState() {
     super.initState();
+    PayApi.getWithdrawConfig().then((config) {
+      if (mounted) setState(() => _config = config);
+    }).catchError((_) {
+      // 配置拉取失败：hint/手续费退化为无配置展示，提交校验跳过下限
+    });
     _amountController.addListener(() => setState(() {}));
   }
 
@@ -374,6 +398,10 @@ class _WithdrawalFormState extends State<_WithdrawalForm> {
   }
 
   num get _inputAmount => num.tryParse(_amountController.text.trim()) ?? 0;
+
+  /// 手续费 = 输入金额 × 手续费比例（配置未加载时按 0 展示）。
+  num get _fee => _config != null ? _inputAmount * _config!.feeRate : 0;
+
   num get _arrivedAmount => (_inputAmount - _fee).clamp(0, double.infinity);
 
   Future<void> _submitWithdrawal() async {
@@ -388,10 +416,24 @@ class _WithdrawalFormState extends State<_WithdrawalForm> {
       _showError('提现金额无效或超过可用余额');
       return;
     }
+    if (_config != null && amount < _config!.withdrawMin) {
+      _showError('最小提现金额为 ${formatWalletAmount(_config!.withdrawMin)} USDT');
+      return;
+    }
+
+    // 提现需交易密码：弹出交易密码输入框（未设置时引导去设置）
+    final password = await showTradePasswordDialog(context);
+    if (password == null || password.isEmpty || !mounted) return;
 
     setState(() => _isSubmitting = true);
+    // 提交前先算好到账金额（清空输入后 getter 归零，弹框需用快照值）
+    final arrivedAmount = _arrivedAmount;
     try {
-      await PayApi.withdraw(amount: amount, toAddress: address);
+      await PayApi.withdraw(
+        amount: amount,
+        toAddress: address,
+        tradePassword: password,
+      );
       _addressController.clear();
       _amountController.clear();
       await widget.onWithdrawSuccess();
@@ -411,7 +453,7 @@ class _WithdrawalFormState extends State<_WithdrawalForm> {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Text(
-                '到账金额 ${formatWalletAmount(_arrivedAmount)} USDT',
+                '到账金额 ${formatWalletAmount(arrivedAmount)} USDT',
                 style: const TextStyle(fontSize: 13, color: Colors.grey),
               ),
             ],
@@ -495,7 +537,9 @@ class _WithdrawalFormState extends State<_WithdrawalForm> {
         const SizedBox(height: 10),
         _AmountField(
           controller: _amountController,
-          hint: '最小提现 0.5 USDT',
+          hint: _config != null
+              ? '最小提现 ${formatWalletAmount(_config!.withdrawMin)} USDT'
+              : '请输入提现金额',
           suffixAction: '全部',
           onSuffixTap: () {
             _amountController.text = formatWalletAmount(widget.availableUsdt);
@@ -508,7 +552,10 @@ class _WithdrawalFormState extends State<_WithdrawalForm> {
         ),
         const SizedBox(height: 4),
         Text(
-          '手续费 ${formatWalletAmount(_fee)} USDT',
+          _config != null
+              ? '手续费率 ${formatWalletAmount(_config!.feeRate * 100)}%'
+                ' · 手续费 ${formatWalletAmount(_fee)} USDT'
+              : '手续费 ${formatWalletAmount(_fee)} USDT',
           style: TextStyle(color: colors.muted, fontSize: 13),
         ),
         const SizedBox(height: 22),
