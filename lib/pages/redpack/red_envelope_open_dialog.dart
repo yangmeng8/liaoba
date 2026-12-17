@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/redpack_models.dart';
 import '../../services/api_client.dart';
 import '../../services/redpack_api.dart';
+import '../../shared/settings_dialog.dart';
 import 'red_envelope_detail_page.dart';
 
 /// 开红包全屏弹窗（由 app_im 迁移）。
@@ -106,16 +107,16 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
 
       widget.onClaimed?.call();
       if (!mounted) return;
-      // 领取成功 → 跳转红包详情页（高亮本次领取金额）
-      final navigator = Navigator.of(context);
-      navigator.pop();
-      unawaited(navigator.push(MaterialPageRoute(
-        builder: (context) => RedEnvelopeDetailPage(
+      // 领取成功 → 跳转红包详情页（高亮本次领取金额；桌面弹框/手机整页）
+      unawaited(showPanelPage(
+        context,
+        RedEnvelopeDetailPage(
           redpackId: widget.data.id,
           isFromSelf: false,
           autoHighlight: true,
         ),
-      )));
+      ));
+      Navigator.of(context).pop();
     } catch (e) {
       _toast(ApiClient.errorMessage(e));
     } finally {
@@ -124,14 +125,15 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
   }
 
   void _gotoDetail() {
-    final navigator = Navigator.of(context);
-    navigator.pop();
-    navigator.push(MaterialPageRoute(
-      builder: (context) => RedEnvelopeDetailPage(
+    // 桌面弹框 / 手机整页
+    unawaited(showPanelPage(
+      context,
+      RedEnvelopeDetailPage(
         redpackId: widget.data.id,
         isFromSelf: false,
       ),
     ));
+    Navigator.of(context).pop();
   }
 
   void _toast(String message) {

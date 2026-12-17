@@ -1760,16 +1760,17 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   /// 发红包：红包页 pop 回结果后构造红包消息发送
   /// （type=text + content 内嵌红包业务负载，复用文本消息链路）。
+  /// 桌面端居中弹框显示（与用户资料等页面同款）。
   Future<void> _handleSendRedEnvelope() async {
     setState(() => _morePanelOpen = false);
-    final result = await Navigator.of(context).push<RedEnvelopeSendResult>(
-      MaterialPageRoute(
-        builder: (_) => RedEnvelopePage(
-          targetUserId: _isGroup ? 0 : widget.targetId,
-          groupMemberCount: 0,
-        ),
-      ),
+    final page = RedEnvelopePage(
+      targetUserId: _isGroup ? 0 : widget.targetId,
+      groupMemberCount: 0,
     );
+    final result = isDesktopLayout(context)
+        ? await showSettingsDialog<RedEnvelopeSendResult>(context, page: page)
+        : await Navigator.of(context).push<RedEnvelopeSendResult>(
+            MaterialPageRoute(builder: (_) => page));
     if (result == null || !mounted) return;
     final content = RedEnvelopeMessageData.buildPayload(
       id: result.redpackId,
@@ -1782,17 +1783,18 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   /// 转账（仅私聊）：转账页 pop 回结果后构造转账消息发送。
+  /// 桌面端居中弹框显示（与用户资料等页面同款）。
   Future<void> _handleSendTransfer() async {
     setState(() => _morePanelOpen = false);
-    final result = await Navigator.of(context).push<TransferSendResult>(
-      MaterialPageRoute(
-        builder: (_) => TransferPage(
-          recipientId: widget.targetId,
-          recipientNickname: widget.title,
-          recipientAvatar: widget.avatar,
-        ),
-      ),
+    final page = TransferPage(
+      recipientId: widget.targetId,
+      recipientNickname: widget.title,
+      recipientAvatar: widget.avatar,
     );
+    final result = isDesktopLayout(context)
+        ? await showSettingsDialog<TransferSendResult>(context, page: page)
+        : await Navigator.of(context).push<TransferSendResult>(
+            MaterialPageRoute(builder: (_) => page));
     if (result == null || !mounted) return;
     final content = TransferMessageData.buildPayload(
       id: result.transferId,

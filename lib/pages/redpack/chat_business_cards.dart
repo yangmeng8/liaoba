@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/redpack_models.dart';
 import '../../services/redpack_api.dart';
+import '../../shared/settings_dialog.dart';
 import 'red_envelope_detail_page.dart';
 import 'red_envelope_open_dialog.dart';
 import 'transfer_detail_page.dart';
@@ -30,13 +31,11 @@ class RedEnvelopeCard extends StatelessWidget {
     // 本地判断路由，避免先请求详情再跳页造成双请求卡顿：
     // 已领取过/自己发的 → 直接详情页（页内自拉详情）；
     // 其余 → 开红包弹窗（弹窗内拉一次详情 + 领取状态）。
+    // 详情页：桌面弹框 / 手机整页。
     if (_claimed || isFromSelf) {
-      Navigator.push(
+      showPanelPage(
         context,
-        MaterialPageRoute(
-          builder: (context) =>
-              RedEnvelopeDetailPage(redpackId: data.id, isFromSelf: isFromSelf),
-        ),
+        RedEnvelopeDetailPage(redpackId: data.id, isFromSelf: isFromSelf),
       );
       return;
     }
@@ -137,13 +136,11 @@ class TransferCard extends StatelessWidget {
       RedpackApi.isClaimed(data.id) || data.receivedPayment == 1;
 
   Future<void> _handleTap(BuildContext context) async {
-    // 直接跳详情页（页内自拉详情并回写已领缓存），避免双请求卡顿
-    Navigator.push(
+    // 直接跳详情页（页内自拉详情并回写已领缓存），避免双请求卡顿；
+    // 桌面弹框 / 手机整页。
+    showPanelPage(
       context,
-      MaterialPageRoute(
-        builder: (context) =>
-            TransferDetailPage(transferId: data.id, isFromSelf: isFromSelf),
-      ),
+      TransferDetailPage(transferId: data.id, isFromSelf: isFromSelf),
     );
   }
 
