@@ -16,7 +16,7 @@ import 'notification_settings_page.dart';
 import 'profile_page.dart';
 import 'general/general_settings_page.dart';
 import 'general/appearanceSettings/appearance_settings_page.dart';
-import '../wallet/top_up_withdrawal_page.dart';
+import '../wallet/wallet_page.dart';
 import '../c2c/c2c_page.dart';
 
 class MePage extends StatefulWidget {
@@ -78,18 +78,8 @@ class _MePageState extends State<MePage> {
         return () => _openSettings(context, const NotificationSettingsPage());
       case '通用':
         return () => _openSettings(context, const GeneralSettingsPage());
-      case '充值':
-        return () => _openSettings(
-          context,
-          const TopUpAndWithdrawalPage(initialMode: TopUpWithdrawalMode.topUp),
-        );
-      case '提现':
-        return () => _openSettings(
-          context,
-          const TopUpAndWithdrawalPage(
-            initialMode: TopUpWithdrawalMode.withdrawal,
-          ),
-        );
+      case '钱包':
+        return () => _openSettings(context, const WalletPage());
       case 'C2C交易':
         return () => _openSettings(context, const C2cPage());
     }
@@ -105,8 +95,7 @@ class _MePageState extends State<MePage> {
       // (Icons.chat_outlined, '聊天设置'),
       (Icons.palette_outlined, '外观设置'),
       (Icons.smart_toy_outlined, '通用'),
-      (Icons.account_balance_wallet_outlined, '充值'),
-      (Icons.currency_exchange_outlined, '提现'),
+      (Icons.account_balance_wallet_outlined, '钱包'),
       (Icons.swap_horiz, 'C2C交易'),
     ];
     // 登录用户资料（磁盘缓存 + 进页刷新）；接口无昵称时兜底「我」
@@ -181,17 +170,13 @@ class _MePageState extends State<MePage> {
                       ],
                     ),
                   ),
-                  // USDT 钱包余额胶囊：悬浮右上角，点击进充值
+                  // USDT 钱包余额胶囊：悬浮右上角，点击进钱包
                   Positioned(
                     top: 0,
                     right: 0,
                     child: _UsdtBalancePill(
-                      onTap: () => _openSettings(
-                        context,
-                        const TopUpAndWithdrawalPage(
-                          initialMode: TopUpWithdrawalMode.topUp,
-                        ),
-                      ),
+                      onTap: () =>
+                          _openSettings(context, const WalletPage()),
                     ),
                   ),
                 ],
