@@ -42,6 +42,8 @@ class _TransferDetailPageState extends State<TransferDetailPage> {
     });
     try {
       final detail = await RedpackApi.getTransferDetail(widget.transferId);
+      // 已收款回写本地缓存（聊天卡片据此置灰）
+      if (detail.isReceived) RedpackApi.markClaimed(detail.id ?? widget.transferId);
       if (!mounted) return;
       setState(() {
         _detail = detail;

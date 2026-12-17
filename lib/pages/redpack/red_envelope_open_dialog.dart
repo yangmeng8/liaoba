@@ -8,12 +8,11 @@ import '../../services/redpack_api.dart';
 import 'red_envelope_detail_page.dart';
 
 /// 开红包全屏弹窗（由 app_im 迁移）。
-/// 打开后自动检查是否可领取：
-/// - 可领取：显示「开」按钮，点击拆红包
-/// - 不可领取：「手慢了，红包派完了」/ 查看详情
+/// 弹窗内拉一次红包详情：可领取 → 「开」按钮拆红包；
+/// 不可领取 → 「手慢了，红包派完了」/ 查看详情。
 Future<void> showRedEnvelopeOpenDialog({
   required BuildContext context,
-  required RedPackDetail detail,
+  required RedEnvelopeMessageData data,
   VoidCallback? onClaimed,
 }) {
   return Navigator.of(context).push(
@@ -22,7 +21,7 @@ Future<void> showRedEnvelopeOpenDialog({
       barrierColor: Colors.black54,
       transitionDuration: const Duration(milliseconds: 200),
       pageBuilder: (_, __, ___) => RedEnvelopeOpenDialog(
-        detail: detail,
+        data: data,
         onClaimed: onClaimed,
       ),
     ),
@@ -30,12 +29,12 @@ Future<void> showRedEnvelopeOpenDialog({
 }
 
 class RedEnvelopeOpenDialog extends StatefulWidget {
-  final RedPackDetail detail;
+  final RedEnvelopeMessageData data;
   final VoidCallback? onClaimed;
 
   const RedEnvelopeOpenDialog({
     super.key,
-    required this.detail,
+    required this.data,
     this.onClaimed,
   });
 
@@ -47,6 +46,9 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _scaleAnimation;
+
+  RedPackDetail? _detail;
+  bool _detailLoaded = false;
 
   /// 是否可领取（null: 检查中）。
   bool? _canGrab;
@@ -63,9 +65,10 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
       vsync: this,
       duration: const Duration(milliseconds: 300),
     );
-    _scaleAnimation = CurvedAnimation(parent: _controller, curve: Curves.easeOutBack);
+    _scaleAnimation =
+        CurvedAnimation(parent: _controller, curve: Curves.easeOutBack);
     _controller.forward();
-    _checkCanGrab();
+    _load();
   }
 
   @override
@@ -74,18 +77,27 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
     super.dispose();
   }
 
-  Future<void> _checkCanGrab() async {
-    final canGrab =
-        await RedpackApi.canGrabRedPack(widget.detail.redpackId ?? '');
+  /// 拉红包详情（弹窗展示数据）+ 是否可领取，两请求并行。
+  Future<void> _load() async {
+    final results = await Future.wait([
+      RedpackApi.getRedPackDetail(widget.data.id).catchError((Object e) {
+        throw e;
+      }),
+      RedpackApi.canGrabRedPack(widget.data.id),
+    ]);
     if (!mounted) return;
-    setState(() => _canGrab = canGrab);
+    setState(() {
+      _detail = results[0] as RedPackDetail;
+      _detailLoaded = true;
+      _canGrab = results[1] as bool;
+    });
   }
 
   Future<void> _handleOpen() async {
     if (_opening) return;
     setState(() => _opening = true);
     try {
-      final result = await RedpackApi.unpackRedPack(widget.detail.redpackId ?? '');
+      final result = await RedpackApi.unpackRedPack(widget.data.id);
 
       if (result.missed) {
         if (mounted) setState(() => _missed = true);
@@ -99,7 +111,7 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
       navigator.pop();
       unawaited(navigator.push(MaterialPageRoute(
         builder: (context) => RedEnvelopeDetailPage(
-          redpackId: widget.detail.redpackId ?? '',
+          redpackId: widget.data.id,
           isFromSelf: false,
           autoHighlight: true,
         ),
@@ -116,7 +128,7 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
     navigator.pop();
     navigator.push(MaterialPageRoute(
       builder: (context) => RedEnvelopeDetailPage(
-        redpackId: widget.detail.redpackId ?? '',
+        redpackId: widget.data.id,
         isFromSelf: false,
       ),
     ));
@@ -173,7 +185,9 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
                             Text(
                               _missed
                                   ? '手慢了，红包派完了'
-                                  : (widget.detail.postscript ?? '恭喜发财，大吉大利'),
+                                  : (widget.data.postscript.isNotEmpty
+                                      ? widget.data.postscript
+                                      : '恭喜发财，大吉大利'),
                               style: const TextStyle(
                                   color: Color(0xFFF2E9AD), fontSize: 18),
                             ),
@@ -212,8 +226,16 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
   }
 
   Widget _buildSender() {
-    final nickname = widget.detail.nickname ?? '';
-    final avatar = widget.detail.avatar ?? '';
+    if (!_detailLoaded) {
+      return const SizedBox(
+        width: 16,
+        height: 16,
+        child: CircularProgressIndicator(
+            strokeWidth: 2, color: Color(0xFFF2E9AD)),
+      );
+    }
+    final nickname = _detail?.nickname ?? '';
+    final avatar = _detail?.avatar ?? '';
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -239,7 +261,7 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
   }
 
   Widget _buildOpenButton(bool canOpen) {
-    if (_canGrab == null) {
+    if (!_detailLoaded || _canGrab == null) {
       return const SizedBox(
         width: 68,
         height: 68,

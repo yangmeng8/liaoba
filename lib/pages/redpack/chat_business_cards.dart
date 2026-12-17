@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../models/redpack_models.dart';
-import '../../services/auth_manager.dart';
 import '../../services/redpack_api.dart';
 import 'red_envelope_detail_page.dart';
 import 'red_envelope_open_dialog.dart';
@@ -28,37 +27,24 @@ class RedEnvelopeCard extends StatelessWidget {
       (data.receivedPayment == 1 && (!data.isGroup || data.records.isNotEmpty));
 
   Future<void> _handleTap(BuildContext context) async {
-    try {
-      // 以后端详情为最终状态依据
-      final detail = await RedpackApi.getRedPackDetail(data.id);
-      if (!context.mounted) return;
-
-      // 当前用户已领取过 / 自己发的 / 已抢完 → 直接查看详情
-      final me = AuthManager.instance.userId;
-      final alreadyReceived = detail.records.any((r) => r.userId == me);
-      if (alreadyReceived || isFromSelf || detail.isFinished) {
-        RedpackApi.markClaimed(data.id);
-        if (!context.mounted) return;
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) =>
-                RedEnvelopeDetailPage(redpackId: data.id, isFromSelf: isFromSelf),
-          ),
-        );
-        return;
-      }
-
-      // 未领取 → 显示开红包弹窗
-      if (!context.mounted) return;
-      showRedEnvelopeOpenDialog(
-        context: context,
-        detail: detail,
-        onClaimed: () => RedpackApi.markClaimed(data.id),
+    // 本地判断路由，避免先请求详情再跳页造成双请求卡顿：
+    // 已领取过/自己发的 → 直接详情页（页内自拉详情）；
+    // 其余 → 开红包弹窗（弹窗内拉一次详情 + 领取状态）。
+    if (_claimed || isFromSelf) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) =>
+              RedEnvelopeDetailPage(redpackId: data.id, isFromSelf: isFromSelf),
+        ),
       );
-    } catch (_) {
-      // 打开失败静默
+      return;
     }
+    showRedEnvelopeOpenDialog(
+      context: context,
+      data: data,
+      onClaimed: () => RedpackApi.markClaimed(data.id),
+    );
   }
 
   @override
@@ -151,22 +137,14 @@ class TransferCard extends StatelessWidget {
       RedpackApi.isClaimed(data.id) || data.receivedPayment == 1;
 
   Future<void> _handleTap(BuildContext context) async {
-    try {
-      final detail = await RedpackApi.getTransferDetail(data.id);
-      if (detail.isReceived) {
-        RedpackApi.markClaimed(data.id);
-      }
-      if (!context.mounted) return;
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) =>
-              TransferDetailPage(transferId: data.id, isFromSelf: isFromSelf),
-        ),
-      );
-    } catch (_) {
-      // 打开失败静默
-    }
+    // 直接跳详情页（页内自拉详情并回写已领缓存），避免双请求卡顿
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            TransferDetailPage(transferId: data.id, isFromSelf: isFromSelf),
+      ),
+    );
   }
 
   @override

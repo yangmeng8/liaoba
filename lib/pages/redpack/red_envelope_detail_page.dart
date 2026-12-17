@@ -152,7 +152,10 @@ class _RedEnvelopeDetailPageState extends State<RedEnvelopeDetailPage> {
     final detail = _detail;
     if (detail == null) return const SizedBox.shrink();
 
+    // 清零 ListView 默认的 MediaQuery 顶部 padding（顶栏已消费状态栏
+    // 安全区，否则金色头部上方会出现一段背景色空隙）；底部安全区保留
     return ListView(
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       children: [
         _buildHeader(detail),
         if (detail.records.isNotEmpty) _buildRecordsSection(detail, colors),
