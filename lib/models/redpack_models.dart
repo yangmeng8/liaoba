@@ -71,11 +71,15 @@ class TransferMessageData {
   final String postscript;
   final int receivedPayment;
 
+  /// 指定收款人（群转账限定收款人；后端 detail 未收款时不回传，靠消息携带）。
+  final int? receiveUserId;
+
   const TransferMessageData({
     required this.id,
     required this.totalAmount,
     required this.postscript,
     required this.receivedPayment,
+    this.receiveUserId,
   });
 
   factory TransferMessageData.fromMap(Map<String, dynamic> map) =>
@@ -84,6 +88,9 @@ class TransferMessageData {
         totalAmount: _toNum(map['totalAmount']),
         postscript: map['postscript']?.toString() ?? '',
         receivedPayment: asInt(map['receivedPayment']),
+        receiveUserId: asInt(map['receiveUserId']) == 0
+            ? null
+            : asInt(map['receiveUserId']),
       );
 
   /// 构造消息 content JSON（作为文本消息 content 发送）。
@@ -92,6 +99,7 @@ class TransferMessageData {
     required String id,
     required num totalAmount,
     required String postscript,
+    int? receiveUserId,
   }) =>
       jsonEncode({
         'content': '[转账] $totalAmount USDT',
@@ -101,6 +109,7 @@ class TransferMessageData {
         'postscript': postscript,
         'receivedPayment': 0,
         'type': 'C2C',
+        'receiveUserId': receiveUserId ?? 0,
       });
 }
 

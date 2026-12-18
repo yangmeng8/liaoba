@@ -138,10 +138,14 @@ class TransferCard extends StatelessWidget {
 
   Future<void> _handleTap(BuildContext context) async {
     // 直接跳详情页（页内自拉详情并回写已领缓存），避免双请求卡顿；
-    // 桌面弹框 / 手机整页。
+    // 桌面弹框 / 手机整页。携带消息内收款人（后端 detail 未收款时不回传）。
     showPanelPage(
       context,
-      TransferDetailPage(transferId: data.id, isFromSelf: isFromSelf),
+      TransferDetailPage(
+        transferId: data.id,
+        isFromSelf: isFromSelf,
+        payloadReceiveUserId: data.receiveUserId,
+      ),
     );
   }
 

@@ -172,7 +172,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   final Set<String> _selectedKeys = {};
 
   /// 群聊回执消息开关（发送时带 receipt，加号面板可切换）。
-  bool _receiptEnabled = true;
 
   /// 表情面板展开状态（展开在输入栏下方，输入框保持可见）。
   bool _facePanelOpen = false;
@@ -1697,7 +1696,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           groupId: widget.targetId,
           type: local.type,
           content: local.content,
-          receipt: _receiptEnabled,
+          // 回执开关已移除（改为群转账入口）：群消息不再请求已读回执
+          receipt: false,
         );
         server = m != null ? ChatMessage.fromGroup(m) : null;
       }
@@ -1782,14 +1782,65 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     _sendBusinessMessage(content);
   }
 
-  /// 转账（仅私聊）：转账页 pop 回结果后构造转账消息发送。
+  /// 群转账：弹成员选择（单选，样式同群通话邀请）→ 对选中成员转账，
+  /// 转账卡片消息发到当前群聊。
+  Future<ImGroupMember?> _pickGroupMemberForTransfer() async {
+    final myUserId = AuthManager.instance.userId ?? 0;
+    final members =
+        _groupMembers.values.where((m) => m.userId != myUserId).toList();
+    if (members.isEmpty) {
+      _showSnack('暂无可转账的群成员');
+      return null;
+    }
+    final List<int>? selected;
+    if (isDesktopLayout(context)) {
+      selected = await showSettingsDialog<List<int>>(
+        context,
+        page: _CallMemberSheet(
+          members: members,
+          singlePick: true,
+          actionLabel: '转账',
+        ),
+      );
+    } else {
+      selected = await showModalBottomSheet<List<int>>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => _CallMemberSheet(
+          members: members,
+          singlePick: true,
+          actionLabel: '转账',
+        ),
+      );
+    }
+    if (selected == null || selected.isEmpty) return null;
+    for (final m in members) {
+      if (m.userId == selected.first) return m;
+    }
+    return null;
+  }
+
+  /// 转账：私聊直接对当前会话；群聊先选成员再转。
+  /// 转账页 pop 回结果后构造转账消息发送。
   /// 桌面端居中弹框显示（与用户资料等页面同款）。
   Future<void> _handleSendTransfer() async {
     setState(() => _morePanelOpen = false);
+    var recipientId = widget.targetId;
+    var recipientNickname = widget.title;
+    var recipientAvatar = widget.avatar;
+    if (_isGroup) {
+      final member = await _pickGroupMemberForTransfer();
+      if (member == null) return;
+      recipientId = member.userId;
+      recipientNickname =
+          member.nickname.isEmpty ? '用户${member.userId}' : member.nickname;
+      recipientAvatar = member.avatar;
+    }
     final page = TransferPage(
-      recipientId: widget.targetId,
-      recipientNickname: widget.title,
-      recipientAvatar: widget.avatar,
+      recipientId: recipientId,
+      recipientNickname: recipientNickname,
+      recipientAvatar: recipientAvatar,
     );
     final result = isDesktopLayout(context)
         ? await showSettingsDialog<TransferSendResult>(context, page: page)
@@ -1800,6 +1851,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       id: result.transferId,
       totalAmount: result.totalAmount,
       postscript: '转账备注',
+      // 收款人写入消息：卡片/详情据此限定只有指定人可收
+      receiveUserId: recipientId,
     );
     _sendBusinessMessage(content);
   }
@@ -2647,7 +2700,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   /// 更多（+）面板：照片/拍摄/视频/文件/红包/转账 网格。
-  /// 桌面端宽窗口用 6 列（单聊 6 项、群聊 5 项+回执，恰好一行），
+  /// 转账：私聊直接对当前会话；群聊点击后先选成员再转账。
+  /// 桌面端宽窗口用 6 列（单聊/群聊均 6 项，恰好一行），
   /// 手机端保持 4 列（两行）。
   Widget _buildMorePanel(ThemeColors colors) {
     final isLight = Theme.of(context).brightness == Brightness.light;
@@ -2700,26 +2754,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               color: const Color(0xFFE94B3C),
               onTap: _handleSendRedEnvelope,
             ),
-            // 转账（仅私聊）
-            if (_isPrivate)
-              _buildMoreItem(
-                icon: Icons.currency_exchange,
-                label: '转账',
-                color: const Color(0xFFFF9D2E),
-                onTap: _handleSendTransfer,
-              ),
-            // 回执消息开关（仅群聊：发送时带 receipt，接收端显示已读回执）
-            if (_isGroup)
-              _buildMoreItem(
-                icon: _receiptEnabled
-                    ? Icons.task_alt
-                    : Icons.radio_button_unchecked,
-                label: _receiptEnabled ? '回执消息·开' : '回执消息·关',
-                color: _receiptEnabled
-                    ? const Color(0xFF34C759)
-                    : context.colors.muted,
-                onTap: () => setState(() => _receiptEnabled = !_receiptEnabled),
-              ),
+            // 转账（私聊直接转给对方；群聊先选成员再转）
+            _buildMoreItem(
+              icon: Icons.currency_exchange,
+              label: '转账',
+              color: const Color(0xFFFF9D2E),
+              onTap: _handleSendTransfer,
+            ),
           ],
         ),
       ),
@@ -5176,11 +5217,22 @@ class _SystemTipText extends StatelessWidget {
 
 /// 群通话成员选择弹层（对应 H5 GroupMemberPicker）：
 /// 网格多选（头像 + 昵称 + 勾选标记），确认后返回选中 userId 列表。
+/// [singlePick] 单选模式（群转账选收款人）：点击成员立即返回该成员。
 class _CallMemberSheet extends StatefulWidget {
   /// 可邀请成员（调用方已排除自己）。
   final List<ImGroupMember> members;
 
-  const _CallMemberSheet({required this.members});
+  /// 单选模式：点击成员直接返回（弹层关闭），无需确认按钮。
+  final bool singlePick;
+
+  /// 确认按钮文案（多选模式显示「邀请(N)」）。
+  final String actionLabel;
+
+  const _CallMemberSheet({
+    required this.members,
+    this.singlePick = false,
+    this.actionLabel = '邀请',
+  });
 
   @override
   State<_CallMemberSheet> createState() => _CallMemberSheetState();
@@ -5188,6 +5240,19 @@ class _CallMemberSheet extends StatefulWidget {
 
 class _CallMemberSheetState extends State<_CallMemberSheet> {
   final Set<int> _selected = {};
+
+  /// 点击成员：单选立即返回；多选加入勾选集合。
+  void _toggleMember(int userId) {
+    if (widget.singlePick) {
+      Navigator.of(context).pop(<int>[userId]);
+      return;
+    }
+    setState(() {
+      if (!_selected.add(userId)) {
+        _selected.remove(userId);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -5230,11 +5295,14 @@ class _CallMemberSheetState extends State<_CallMemberSheet> {
                     ),
                   ),
                   TextButton(
-                    onPressed: _selected.isEmpty
+                    // 单选模式：无确认按钮（点成员即返回）
+                    onPressed: (widget.singlePick || _selected.isEmpty)
                         ? null
                         : () => Navigator.of(context).pop(_selected.toList()),
                     child: Text(
-                      _selected.isEmpty ? '邀请' : '邀请(${_selected.length})',
+                      _selected.isEmpty
+                          ? widget.actionLabel
+                          : '${widget.actionLabel}(${_selected.length})',
                       style: const TextStyle(
                         fontSize: 14,
                         color: AppColors.lime,
@@ -5259,11 +5327,7 @@ class _CallMemberSheetState extends State<_CallMemberSheet> {
                   final m = widget.members[index];
                   final selected = _selected.contains(m.userId);
                   return GestureDetector(
-                    onTap: () => setState(() {
-                      if (!_selected.add(m.userId)) {
-                        _selected.remove(m.userId);
-                      }
-                    }),
+                    onTap: () => _toggleMember(m.userId),
                     child: Column(
                       children: [
                         Stack(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/redpack_models.dart';
 import '../../services/api_client.dart';
+import '../../services/auth_manager.dart';
 import '../../services/redpack_api.dart';
 import '../../shared/app_theme.dart';
 
@@ -13,10 +14,15 @@ class TransferDetailPage extends StatefulWidget {
   /// 是否为转账发起方。
   final bool isFromSelf;
 
+  /// 消息 payload 携带的收款人（后端 detail 未收款时不回传 receiveUserId，
+  /// 以消息数据兜底判断收款资格）。
+  final int? payloadReceiveUserId;
+
   const TransferDetailPage({
     super.key,
     required this.transferId,
     required this.isFromSelf,
+    this.payloadReceiveUserId,
   });
 
   @override
@@ -165,6 +171,14 @@ class _TransferDetailPageState extends State<TransferDetailPage> {
     if (detail == null) return const SizedBox.shrink();
 
     final received = detail.isReceived;
+    // 收款人：detail 优先（已收款时后端回传），未收款时用消息 payload 携带的收款人
+    final recipient = (detail.receiveUserId?.isNotEmpty ?? false)
+        ? detail.receiveUserId
+        : widget.payloadReceiveUserId?.toString();
+    // 是否转账单指定的收款人（群转账仅指定人可收；无收款人信息的旧数据视为可收）
+    final isRecipient = recipient == null ||
+        recipient.isEmpty ||
+        recipient == AuthManager.instance.userId.toString();
 
     return Stack(
       children: [
@@ -234,8 +248,8 @@ class _TransferDetailPageState extends State<TransferDetailPage> {
             const SizedBox(height: 120),
           ],
         ),
-        // 收款按钮（收款方 + 未收款）
-        if (!received && !widget.isFromSelf)
+        // 收款按钮（指定收款人 + 未收款；非收款人不显示收款入口）
+        if (!received && !widget.isFromSelf && isRecipient)
           Positioned(
             left: 0,
             right: 0,
@@ -276,6 +290,19 @@ class _TransferDetailPageState extends State<TransferDetailPage> {
               ],
             ),
           ),
+        // 非指定收款人：提示无法收款
+        if (!received && !widget.isFromSelf && !isRecipient)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 60,
+            child: Center(
+              child: Text(
+                '该转账仅指定收款人可领取',
+                style: TextStyle(color: colors.muted, fontSize: 13),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -286,7 +313,18 @@ class _TransferDetailPageState extends State<TransferDetailPage> {
           ? '${detail.receiveNickname ?? '对方'}已收款'
           : '待收款';
     }
-    return detail.isReceived ? '你已收款，资金已存入钱包' : '待你收款';
+    // 收款人：detail 优先（已收款时后端回传），未收款时用消息 payload 携带的收款人
+    final recipient = (detail.receiveUserId?.isNotEmpty ?? false)
+        ? detail.receiveUserId
+        : widget.payloadReceiveUserId?.toString();
+    final isMe = recipient != null &&
+        recipient.isNotEmpty &&
+        recipient == AuthManager.instance.userId.toString();
+    if (detail.isReceived) {
+      // 非收款人视角：显示实际收款人
+      return isMe ? '你已收款，资金已存入钱包' : '${detail.receiveNickname ?? '对方'}已收款';
+    }
+    return isMe ? '待你收款' : '待${detail.receiveNickname ?? '对方'}收款';
   }
 
   Widget _buildTimeRow(ThemeColors colors, String label, String value) =>
