@@ -578,6 +578,7 @@ Future<void> showTopUpInformationSheet(
   required String chain,
   String initialAmount = '',
   required Future<void> Function() onBalanceChanged,
+  DepositOrder? existingOrder,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -592,6 +593,7 @@ Future<void> showTopUpInformationSheet(
       chain: chain,
       initialAmount: initialAmount,
       onBalanceChanged: onBalanceChanged,
+      existingOrder: existingOrder,
     ),
   );
 }
@@ -602,11 +604,15 @@ class TopUpInformationSheet extends StatefulWidget {
     required this.chain,
     this.initialAmount = '',
     required this.onBalanceChanged,
+    this.existingOrder,
   });
 
   final String chain;
   final String initialAmount;
   final Future<void> Function() onBalanceChanged;
+
+  /// 已有充值订单（钱包记录点击进入）：跳过创建直接展示订单信息。
+  final DepositOrder? existingOrder;
 
   @override
   State<TopUpInformationSheet> createState() => _TopUpInformationSheetState();
@@ -626,6 +632,18 @@ class _TopUpInformationSheetState extends State<TopUpInformationSheet> {
   int _remainingSeconds = 0;
   bool _isPolling = false;
   bool _isCompleting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // 钱包记录点进：直接展示已有订单（倒计时 + 轮询照常）
+    final order = widget.existingOrder;
+    if (order != null) {
+      _order = order;
+      _remainingSeconds = _secondsLeft(order.expiresAt);
+      _startTimers();
+    }
+  }
 
   @override
   void dispose() {
@@ -727,10 +745,8 @@ class _TopUpInformationSheetState extends State<TopUpInformationSheet> {
     _pollTimer?.cancel();
     _countdownTimer?.cancel();
     unawaited(widget.onBalanceChanged());
-    Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
+    // 不自动关闭充值信息面板：状态（倒计时区/按钮）随轮询更新，用户手动关闭
+    showFloatingToast(context, message);
   }
 
   Future<void> _cancelOrder() async {
@@ -740,7 +756,12 @@ class _TopUpInformationSheetState extends State<TopUpInformationSheet> {
     try {
       await PayApi.cancelDepositOrder(order.orderNo);
       if (!mounted) return;
-      Navigator.of(context).pop();
+      // 不关闭面板：拉取最新订单（终态由 _finishOrder 提示），
+      // 倒计时区显示「已取消」、隐藏取消按钮
+      setState(() => _isCompleting = false);
+      _pollTimer?.cancel();
+      _countdownTimer?.cancel();
+      await _refreshOrder();
     } catch (e) {
       if (!mounted) return;
       // 弹框内 SnackBar 会被 bottom sheet 遮挡，改用根 Overlay 悬浮 toast
@@ -767,6 +788,14 @@ class _TopUpInformationSheetState extends State<TopUpInformationSheet> {
     final minutes = totalSeconds ~/ 60;
     final seconds = totalSeconds % 60;
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  /// 倒计时区文案：已取消订单显示「已取消」；倒计时归零显示「已过期」。
+  String get _countdownDisplayText {
+    final status = _order?.status ?? 0;
+    if (status == 6) return '已取消';
+    if (_remainingSeconds > 0) return _formatCountdown(_remainingSeconds);
+    return '已过期';
   }
 
   @override
@@ -945,9 +974,7 @@ class _TopUpInformationSheetState extends State<TopUpInformationSheet> {
                           fontWeight: FontWeight.w700)),
                   const Spacer(),
                   Text(
-                    _remainingSeconds > 0
-                        ? _formatCountdown(_remainingSeconds)
-                        : '已过期',
+                    _countdownDisplayText,
                     style: const TextStyle(
                         color: Color(0xFFE5A000),
                         fontSize: 15,
@@ -1039,11 +1066,13 @@ class _TopUpInformationSheetState extends State<TopUpInformationSheet> {
           ],
         ),
         const SizedBox(height: 12),
-        _PrimaryButton(
-          text: '取消充值',
-          busy: _busy,
-          onTap: _cancelOrder,
-        ),
+        // 取消充值按钮：仅待支付订单显示（已取消/过期/到账等终态无取消意义）
+        if ((_order?.status ?? 0) == 0)
+          _PrimaryButton(
+            text: '取消充值',
+            busy: _busy,
+            onTap: _cancelOrder,
+          ),
       ],
     );
   }

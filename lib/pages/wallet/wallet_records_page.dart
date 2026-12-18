@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../services/api_client.dart';
 import '../../services/pay_api.dart';
 import '../../shared/app_theme.dart';
+import 'top_up_withdrawal_page.dart';
 
 /// 钱包记录 tab（充值 / 提现；无转账）。
 enum WalletRecordTab { deposit, withdrawal }
@@ -306,20 +307,41 @@ class _RecordCard extends StatelessWidget {
 
   final _RecordItem item;
 
+  /// 充值订单卡点击：用该订单数据打开充值信息面板
+  ///（地址/支付金额/倒计时/二维码/注意事项，轮询到账照常）。
+  void _openDepositSheet(BuildContext context) {
+    final order = item.depositOrder;
+    if (order == null) return;
+    showTopUpInformationSheet(
+      context,
+      chain: order.chain,
+      existingOrder: order,
+      onBalanceChanged: () async {
+        // 充值到账后广播刷新「我的」余额胶囊等
+        balanceRefreshSignal.add(null);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.divider),
+    return GestureDetector(
+      onTap: item.depositOrder != null
+          ? () => _openDepositSheet(context)
+          : null,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colors.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: colors.divider),
+        ),
+        child: item.depositOrder != null
+            ? _DepositCard(order: item.depositOrder!)
+            : _WithdrawalCard(record: item.withdrawalRecord!),
       ),
-      child: item.depositOrder != null
-          ? _DepositCard(order: item.depositOrder!)
-          : _WithdrawalCard(record: item.withdrawalRecord!),
     );
   }
 }
