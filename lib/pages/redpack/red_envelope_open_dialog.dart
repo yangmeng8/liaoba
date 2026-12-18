@@ -107,7 +107,8 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
 
       widget.onClaimed?.call();
       if (!mounted) return;
-      // 领取成功 → 跳转红包详情页（高亮本次领取金额；桌面弹框/手机整页）
+      // 先关闭开红包弹窗，再打开详情页（顺序颠倒会把详情页当栈顶弹掉）
+      Navigator.of(context).pop();
       unawaited(showPanelPage(
         context,
         RedEnvelopeDetailPage(
@@ -116,7 +117,6 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
           autoHighlight: true,
         ),
       ));
-      Navigator.of(context).pop();
     } catch (e) {
       _toast(ApiClient.errorMessage(e));
     } finally {
@@ -125,7 +125,8 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
   }
 
   void _gotoDetail() {
-    // 桌面弹框 / 手机整页
+    // 先关闭开红包弹窗，再打开详情页（桌面弹框/手机整页）
+    Navigator.of(context).pop();
     unawaited(showPanelPage(
       context,
       RedEnvelopeDetailPage(
@@ -133,7 +134,6 @@ class _RedEnvelopeOpenDialogState extends State<RedEnvelopeOpenDialog>
         isFromSelf: false,
       ),
     ));
-    Navigator.of(context).pop();
   }
 
   void _toast(String message) {

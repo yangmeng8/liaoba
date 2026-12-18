@@ -29,10 +29,11 @@ class RedEnvelopeCard extends StatelessWidget {
 
   Future<void> _handleTap(BuildContext context) async {
     // 本地判断路由，避免先请求详情再跳页造成双请求卡顿：
-    // 已领取过/自己发的 → 直接详情页（页内自拉详情）；
+    // 已领取过 → 直接详情页（页内自拉详情）；
+    // 自己发的：私聊（C2C）红包直接详情，群红包自己也可以抢 → 开红包弹窗；
     // 其余 → 开红包弹窗（弹窗内拉一次详情 + 领取状态）。
     // 详情页：桌面弹框 / 手机整页。
-    if (_claimed || isFromSelf) {
+    if (_claimed || (isFromSelf && !data.isGroup)) {
       showPanelPage(
         context,
         RedEnvelopeDetailPage(redpackId: data.id, isFromSelf: isFromSelf),
