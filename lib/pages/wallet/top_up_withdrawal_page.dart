@@ -866,17 +866,30 @@ class _TopUpInformationSheetState extends State<TopUpInformationSheet> {
           ),
           child: Column(
             children: [
+           
+              // 应付金额（requestAmount 原样展示，不控制小数位数）
               Row(
                 children: [
-                  Text('转账金额',
+                  Text('支付金额',
                       style: TextStyle(color: colors.muted, fontSize: 13)),
                   const Spacer(),
                   Text(
-                    '${order.payableAmount.toStringAsFixed(2)} ${order.token.isEmpty ? 'USDT' : order.token}',
+                    '${order.payableAmount} ${order.token.isEmpty ? 'USDT' : order.token}',
                     style: TextStyle(
                         color: colors.text,
                         fontSize: 15,
                         fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(width: 8),
+                  // 复制支付金额
+                  InkWell(
+                    onTap: () => _copyText('${order.payableAmount}'),
+                    borderRadius: BorderRadius.circular(18),
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(Icons.copy_rounded,
+                          color: colors.muted, size: 17),
+                    ),
                   ),
                 ],
               ),
@@ -942,10 +955,22 @@ class _TopUpInformationSheetState extends State<TopUpInformationSheet> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+          
+              const SizedBox(height: 12),
+              // 注意事项
               Text(
-                '请在倒计时结束前完成转账，超时订单将自动失效。',
-                style: TextStyle(color: colors.muted, fontSize: 12, height: 1.35),
+                '注意',
+                style: TextStyle(
+                    color: const Color(0xFFE5484D),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '请在支付倒计时内完成支付,否则无法到账，\n'
+                '到账金额需与上方订单金额一致,否则无法确认到账!!',
+                style: const TextStyle(
+                    color: Color(0xFFE5484D), fontSize: 12, height: 1.5),
               ),
             ],
           ),
